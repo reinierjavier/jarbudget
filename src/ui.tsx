@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { router } from 'expo-router';
 import {
   Alert, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle,
 } from 'react-native';
@@ -114,10 +115,10 @@ export function MonthBar({ value, onChange }: { value: string; onChange: (m: str
 }
 
 export const KIND_LABEL: Record<string, string> = {
-  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Allocation', opening: 'Opening balance',
+  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Allocation', opening: 'Opening balance', card_payment: 'Card payment',
 };
 
-// One transaction row. Tap to delete; deletion recalculates every balance and statistic.
+// One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
 export function TxRow({ t }: { t: Tx }) {
   const detail = [
     t.account_name,
@@ -128,11 +129,22 @@ export function TxRow({ t }: { t: Tx }) {
   ].filter(Boolean).join(' · ');
   const title = t.description || KIND_LABEL[t.kind];
   const signed = t.kind === 'income' ? t.amount : t.kind === 'expense' ? -t.amount : 0;
-  const onPress = () =>
-    Alert.alert(KIND_LABEL[t.kind], title, [
-      { text: 'Delete', style: 'destructive', onPress: () => deleteTransaction(t.id) },
-      { text: 'Close', style: 'cancel' },
-    ]);
+  const run = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      Alert.alert('Can’t change this', e instanceof Error ? e.message : 'Something went wrong.');
+    }
+  };
+  const onPress = () => {
+    const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
+    if (t.kind === 'income' || t.kind === 'expense') {
+      buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${t.kind}?id=${t.id}`) });
+    }
+    buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
+    buttons.push({ text: 'Close', style: 'cancel' });
+    Alert.alert(KIND_LABEL[t.kind], title, buttons);
+  };
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${fmt(t.amount)}`}>
       <Card style={{ marginBottom: 8 }}>
