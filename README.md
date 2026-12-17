@@ -41,3 +41,5 @@ Use Node.js 22.13 or later in the 22.x line, or 24.3 or later; Expo SDK 58 does 
 ## Verification status
 
 `npm install` and `npm run typecheck` have been verified. A native build or simulator run has not been performed.
+
+# jarbudget
