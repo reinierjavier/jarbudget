@@ -61,3 +61,10 @@ export const budgetStatus = (spent: number, budget: number | null) => {
   if (spent / budget < 0.9) return 'Within Budget';
   return spent <= budget ? 'Near Limit' : 'Over Budget';
 };
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Day header for grouped rows, e.g. "Mon, Mar 7".
+export const dayLabel = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+};
