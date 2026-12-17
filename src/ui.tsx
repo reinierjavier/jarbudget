@@ -1,0 +1,151 @@
+import { ReactNode } from 'react';
+import {
+  Alert, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle,
+} from 'react-native';
+import { deleteTransaction, Tx } from './db';
+import { fmt, monthLabel, shiftMonth, toDisplay } from './money';
+
+// Light and dark palette from PRD section 23.
+export function useC() {
+  const dark = useColorScheme() === 'dark';
+  return dark
+    ? { bg: '#121417', surface: '#1B1F24', text: '#E9EBEE', sub: '#9AA3AE', div: '#2A3038', accent: '#8FB8A6', pos: '#8FC7AE', neg: '#D9907F', onAccent: '#121417' }
+    : { bg: '#F7F6F3', surface: '#FFFFFF', text: '#1F2327', sub: '#6B7280', div: '#E7E5E0', accent: '#5E8C7A', pos: '#3F7A63', neg: '#A4584A', onAccent: '#FFFFFF' };
+}
+
+export function Screen({ children }: { children: ReactNode }) {
+  const c = useC();
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+      {children}
+    </ScrollView>
+  );
+}
+
+export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const c = useC();
+  return <View style={[{ backgroundColor: c.surface, borderRadius: 14, padding: 14, marginBottom: 12 }, style]}>{children}</View>;
+}
+
+export function Txt({ children, sub, big, bold, style }: { children?: ReactNode; sub?: boolean; big?: boolean; bold?: boolean; style?: TextStyle }) {
+  const c = useC();
+  return <Text style={[{ color: sub ? c.sub : c.text, fontSize: big ? 28 : 16, fontWeight: bold ? '600' : '400' }, style]}>{children}</Text>;
+}
+
+export function Money({ value, sign, big, neutral }: { value: number; sign?: boolean; big?: boolean; neutral?: boolean }) {
+  const c = useC();
+  const color = neutral || value === 0 ? c.sub : value > 0 ? c.pos : c.neg;
+  return <Text style={{ color, fontSize: big ? 28 : 16, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmt(value, sign)}</Text>;
+}
+
+export function Row({ left, right }: { left: ReactNode; right?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flex: 1 }}>{left}</View>
+      {right}
+    </View>
+  );
+}
+
+export function Btn({ label, onPress, ghost, small }: { label: string; onPress: () => void; ghost?: boolean; small?: boolean }) {
+  const c = useC();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        backgroundColor: ghost ? 'transparent' : c.accent,
+        borderWidth: ghost ? 1 : 0, borderColor: c.accent, borderRadius: 12,
+        paddingVertical: small ? 8 : 12, paddingHorizontal: 14, alignItems: 'center', marginBottom: 10,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text style={{ color: ghost ? c.accent : c.onAccent, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const c = useC();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: active ? c.accent : c.div, backgroundColor: active ? c.accent : 'transparent', marginRight: 8, marginBottom: 8 }}
+    >
+      <Text style={{ color: active ? c.onAccent : c.text }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Chips({ children }: { children: ReactNode }) {
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>{children}</View>;
+}
+
+export function Field(props: TextInputProps & { label: string; value: string; onChangeText: (s: string) => void }) {
+  const c = useC();
+  const { label, ...input } = props;
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>{label}</Txt>
+      <TextInput
+        placeholderTextColor={c.sub}
+        accessibilityLabel={label}
+        style={{ color: c.text, backgroundColor: c.bg, borderRadius: 10, padding: 12, fontSize: 16 }}
+        {...input}
+      />
+    </View>
+  );
+}
+
+export function Empty({ text }: { text: string }) {
+  return <Card><Txt sub>{text}</Txt></Card>;
+}
+
+export function MonthBar({ value, onChange }: { value: string; onChange: (m: string) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+      <Btn small ghost label="‹" onPress={() => onChange(shiftMonth(value, -1))} />
+      <Txt bold>{monthLabel(value)}</Txt>
+      <Btn small ghost label="›" onPress={() => onChange(shiftMonth(value, 1))} />
+    </View>
+  );
+}
+
+export const KIND_LABEL: Record<string, string> = {
+  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Allocation', opening: 'Opening balance',
+};
+
+// One transaction row. Tap to delete; deletion recalculates every balance and statistic.
+export function TxRow({ t }: { t: Tx }) {
+  const detail = [
+    t.account_name,
+    t.to_account_name && `→ ${t.to_account_name}`,
+    t.jar_name,
+    t.to_jar_name && `→ ${t.to_jar_name}`,
+    t.category_name,
+  ].filter(Boolean).join(' · ');
+  const title = t.description || KIND_LABEL[t.kind];
+  const signed = t.kind === 'income' ? t.amount : t.kind === 'expense' ? -t.amount : 0;
+  const onPress = () =>
+    Alert.alert(KIND_LABEL[t.kind], title, [
+      { text: 'Delete', style: 'destructive', onPress: () => deleteTransaction(t.id) },
+      { text: 'Close', style: 'cancel' },
+    ]);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${fmt(t.amount)}`}>
+      <Card style={{ marginBottom: 8 }}>
+        <Row
+          left={
+            <>
+              <Txt bold>{title}</Txt>
+              <Txt sub style={{ fontSize: 13 }}>{`${toDisplay(t.date)}${detail ? ` · ${detail}` : ''}`}</Txt>
+            </>
+          }
+          right={signed !== 0 ? <Money value={signed} sign /> : <Money value={t.amount} neutral />}
+        />
+      </Card>
+    </Pressable>
+  );
+}

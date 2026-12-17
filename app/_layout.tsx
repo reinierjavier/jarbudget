@@ -1,0 +1,20 @@
+import { Stack } from 'expo-router';
+import '../src/db'; // opens the database and creates the schema before any screen runs
+import { useC } from '../src/ui';
+
+export default function Root() {
+  const c = useC();
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: c.surface },
+        headerTintColor: c.accent,
+        headerTitleStyle: { color: c.text },
+        contentStyle: { backgroundColor: c.bg },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="new/[kind]" options={{ presentation: 'modal' }} />
+    </Stack>
+  );
+}

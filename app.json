@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Household JAR",
+    "slug": "household-jar",
+    "version": "0.1.0",
+    "scheme": "householdjar",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": { "bundleIdentifier": "com.example.householdjar", "supportsTablet": false },
+    "android": { "package": "com.example.householdjar" },
+    "plugins": ["expo-router"]
+  }
+}
