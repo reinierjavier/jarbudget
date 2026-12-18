@@ -21,6 +21,7 @@ export default function Home() {
 
       <Btn label="+ Record income" onPress={() => router.push('/new/income')} />
       <Btn label="+ Record expense" ghost onPress={() => router.push('/new/expense')} />
+      <Btn label="Backup and restore" ghost onPress={() => router.push('/settings')} />
 
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
       {accts.length === 0 ? (
