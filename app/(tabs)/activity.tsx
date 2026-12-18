@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import { transactions } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { dayLabel, fmt, thisMonth } from '../../src/money';
-import { Chip, Chips, Empty, Field, MonthBar, Screen, Txt, TxRow } from '../../src/ui';
+import { Btn, Chip, Chips, Empty, Field, MonthBar, Screen, Txt, TxRow } from '../../src/ui';
 
 const FILTERS: [string, string][] = [
   ['all', 'All'], ['income', 'Income'], ['expense', 'Expense'], ['transfer', 'Transfer'],
@@ -38,6 +39,7 @@ export default function Activity() {
   return (
     <Screen>
       <MonthBar value={month} onChange={setMonth} />
+      <Btn small ghost label="Change history" onPress={() => router.push('/history')} />
       <Field label="Search" value={query} onChangeText={setQuery} placeholder="Description, account, JAR, category" />
       <Chips>
         {FILTERS.map(([v, l]) => <Chip key={v} label={l} active={type === v} onPress={() => setType(v)} />)}

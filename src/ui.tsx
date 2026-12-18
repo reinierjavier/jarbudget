@@ -140,6 +140,7 @@ export function TxRow({ t }: { t: Tx }) {
     const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
     if (t.kind === 'income' || t.kind === 'expense') {
       buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${t.kind}?id=${t.id}`) });
+      buttons.push({ text: 'History', onPress: () => router.push(`/history?tx=${t.id}`) });
     }
     buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
     buttons.push({ text: 'Close', style: 'cancel' });
