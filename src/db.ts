@@ -3,7 +3,8 @@ import { notify } from './store';
 
 // Ledger model: every money movement is a transaction plus one or more postings.
 // A posting moves an amount inside one account and one JAR. Balances are sums of postings.
-// Unallocated Funds is the JAR with id UNALLOC. Deleting a transaction removes its postings.
+// Unallocated Funds is the JAR with id UNALLOC.
+// Credit card purchases have no postings until the card is paid. Paid charges point to their card payment.
 export const db = SQLite.openDatabaseSync('household.db');
 export const UNALLOC = 'unallocated';
 
@@ -14,6 +15,7 @@ CREATE TABLE IF NOT EXISTS jars (id TEXT PRIMARY KEY, name TEXT NOT NULL, type T
 CREATE TABLE IF NOT EXISTS jar_targets (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (jar_id, effective_month));
 CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS category_budgets (category_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER, PRIMARY KEY (category_id, effective_month));
+CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, name TEXT NOT NULL, due_day INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL, account_id TEXT, to_account_id TEXT, jar_id TEXT, to_jar_id TEXT, category_id TEXT, deleted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS postings (tx_id TEXT NOT NULL, account_id TEXT NOT NULL, jar_id TEXT NOT NULL, amount INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS postings_acct ON postings (account_id, jar_id);
@@ -21,13 +23,38 @@ CREATE INDEX IF NOT EXISTS postings_jar ON postings (jar_id);
 INSERT OR IGNORE INTO jars (id, name, type) VALUES ('unallocated', 'Unallocated Funds', 'system');
 `);
 
+// Databases created by earlier versions lack these columns. Add them once.
+const addColumn = (table: string, column: string, type: string) => {
+  try {
+    db.execSync(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  } catch {
+    // Column already exists.
+  }
+};
+addColumn('transactions', 'card_id', 'TEXT');
+addColumn('transactions', 'paid_tx_id', 'TEXT');
+
 export type Account = { id: string; name: string; balance: number };
 export type Jar = { id: string; name: string; type: string; is_budget: number; balance: number; target: number | null; funded: number };
 export type Part = { jar_id: string; name: string; amount: number };
 export type Category = { id: string; name: string; budget: number | null; spent: number };
+export type Card = { id: string; name: string; due_day: number; unpaid: number };
+export type Charge = { id: string; date: string; description: string; amount: number; jar_id: string; jar_name: string };
 export type Tx = {
   id: string; kind: string; date: string; description: string; amount: number;
   account_name: string | null; to_account_name: string | null; jar_name: string | null; to_jar_name: string | null; category_name: string | null;
+};
+export type TxDetail = {
+  id: string; kind: string; date: string; description: string; amount: number;
+  account_id: string | null; card_id: string | null; jar_id: string | null; category_id: string | null;
+  allocations: { jar_id: string; amount: number }[];
+};
+export type ExpenseInput = {
+  date: string; description: string; amount: number; jarId: string; categoryId: string | null;
+  accountId: string | null; cardId: string | null;
+};
+export type IncomeInput = {
+  date: string; description: string; accountId: string; amount: number; allocations: { jarId: string; amount: number }[];
 };
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -48,12 +75,13 @@ function inTx(fn: () => void) {
 
 function insertTx(t: {
   kind: string; date: string; description?: string; amount: number;
-  accountId?: string; toAccountId?: string; jarId?: string; toJarId?: string; categoryId?: string | null;
+  accountId?: string | null; toAccountId?: string | null; jarId?: string | null; toJarId?: string | null;
+  categoryId?: string | null; cardId?: string | null;
 }) {
   const id = newId();
   db.runSync(
-    'INSERT INTO transactions (id, kind, date, description, amount, account_id, to_account_id, jar_id, to_jar_id, category_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    [id, t.kind, t.date, t.description ?? '', t.amount, t.accountId ?? null, t.toAccountId ?? null, t.jarId ?? null, t.toJarId ?? null, t.categoryId ?? null],
+    'INSERT INTO transactions (id, kind, date, description, amount, account_id, to_account_id, jar_id, to_jar_id, category_id, card_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    [id, t.kind, t.date, t.description ?? '', t.amount, t.accountId ?? null, t.toAccountId ?? null, t.jarId ?? null, t.toJarId ?? null, t.categoryId ?? null, t.cardId ?? null],
   );
   return id;
 }
@@ -64,6 +92,12 @@ function post(txId: string, accountId: string, jarId: string, amount: number) {
 
 const portionIn = (accountId: string, jarId: string) =>
   sumOf('SELECT COALESCE(SUM(amount),0) AS s FROM postings WHERE account_id = ? AND jar_id = ?', [accountId, jarId]);
+
+// A paid card charge is locked until its card payment is deleted.
+function assertUnpaid(id: string) {
+  const row = one<{ paid: string | null }>('SELECT paid_tx_id AS paid FROM transactions WHERE id = ?', [id]);
+  if (row?.paid) throw new Error('This charge is already paid. Delete the card payment to change it.');
+}
 
 // ---------- queries ----------
 
@@ -91,9 +125,32 @@ export const categories = (month: string) =>
     COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.category_id = c.id AND x.kind = 'expense' AND x.deleted = 0 AND substr(x.date, 1, 7) = ?), 0) AS spent
     FROM categories c ORDER BY c.name`, [month, month]);
 
-// Spending counts only for expenses charged to the budget JAR.
+// Spending counts only for expenses charged to the budget JAR, on their purchase date (card or account).
 export const monthSpend = (month: string, jarId: string) =>
   sumOf(`SELECT COALESCE(SUM(amount),0) AS s FROM transactions WHERE kind = 'expense' AND deleted = 0 AND jar_id = ? AND substr(date,1,7) = ?`, [jarId, month]);
+
+export const cards = () =>
+  db.getAllSync<Card>(`SELECT c.id, c.name, c.due_day,
+    COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.card_id = c.id AND x.kind = 'expense' AND x.paid_tx_id IS NULL AND x.deleted = 0), 0) AS unpaid
+    FROM cards c ORDER BY c.rowid`);
+
+export const unpaidCharges = (cardId: string) =>
+  db.getAllSync<Charge>(`SELECT x.id, x.date, x.description, x.amount, x.jar_id, COALESCE(j.name, 'Unallocated Funds') AS jar_name
+    FROM transactions x LEFT JOIN jars j ON j.id = x.jar_id
+    WHERE x.card_id = ? AND x.kind = 'expense' AND x.paid_tx_id IS NULL AND x.deleted = 0
+    ORDER BY x.date, x.rowid`, [cardId]);
+
+export function getTransaction(id: string): TxDetail | null {
+  const t = one<Omit<TxDetail, 'allocations'>>(
+    'SELECT id, kind, date, description, amount, account_id, card_id, jar_id, category_id FROM transactions WHERE id = ? AND deleted = 0',
+    [id],
+  );
+  if (!t) return null;
+  const allocations = t.kind === 'income'
+    ? db.getAllSync<{ jar_id: string; amount: number }>('SELECT jar_id, amount FROM postings WHERE tx_id = ? AND jar_id <> ?', [id, UNALLOC])
+    : [];
+  return { ...t, allocations };
+}
 
 export const transactions = (month: string) =>
   db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount,
@@ -142,22 +199,89 @@ export function saveCategoryBudget(name: string, amount: number | null, month: s
   });
 }
 
-export function addIncome(i: { date: string; description: string; accountId: string; amount: number; allocations: { jarId: string; amount: number }[] }) {
-  if (i.amount <= 0) throw new Error('Enter an amount above zero.');
-  const allocated = i.allocations.reduce((s, a) => s + a.amount, 0);
-  if (allocated > i.amount) throw new Error('The JAR allocations add up to more than the income.');
+export function createCard(name: string, dueDay: number) {
+  if (!name.trim()) throw new Error('Enter a name for the card.');
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error('Enter a due day from 1 to 31.');
   inTx(() => {
-    const t = insertTx({ kind: 'income', date: i.date, description: i.description, amount: i.amount, accountId: i.accountId });
-    i.allocations.forEach((a) => post(t, i.accountId, a.jarId, a.amount));
-    post(t, i.accountId, UNALLOC, i.amount - allocated);
+    db.runSync('INSERT INTO cards (id, name, due_day) VALUES (?,?,?)', [newId(), name.trim(), dueDay]);
   });
 }
 
-export function addExpense(e: { date: string; description: string; accountId: string; jarId: string; categoryId: string | null; amount: number }) {
-  if (e.amount <= 0) throw new Error('Enter an amount above zero.');
+function checkIncome(i: IncomeInput) {
+  if (i.amount <= 0) throw new Error('Enter an amount above zero.');
+  if (i.allocations.reduce((s, a) => s + a.amount, 0) > i.amount) throw new Error('The JAR allocations add up to more than the income.');
+}
+
+function writeIncome(id: string, i: IncomeInput) {
+  const allocated = i.allocations.reduce((s, a) => s + a.amount, 0);
+  i.allocations.forEach((a) => post(id, i.accountId, a.jarId, a.amount));
+  post(id, i.accountId, UNALLOC, i.amount - allocated);
+}
+
+export function addIncome(i: IncomeInput) {
+  checkIncome(i);
   inTx(() => {
-    const t = insertTx({ kind: 'expense', date: e.date, description: e.description, amount: e.amount, accountId: e.accountId, jarId: e.jarId, categoryId: e.categoryId });
-    post(t, e.accountId, e.jarId, -e.amount);
+    const t = insertTx({ kind: 'income', date: i.date, description: i.description, amount: i.amount, accountId: i.accountId });
+    writeIncome(t, i);
+  });
+}
+
+export function updateIncome(id: string, i: IncomeInput) {
+  checkIncome(i);
+  inTx(() => {
+    db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
+    db.runSync('UPDATE transactions SET date = ?, description = ?, amount = ?, account_id = ? WHERE id = ?',
+      [i.date, i.description, i.amount, i.accountId, id]);
+    writeIncome(id, i);
+  });
+}
+
+function checkExpense(e: ExpenseInput) {
+  if (e.amount <= 0) throw new Error('Enter an amount above zero.');
+  if (!!e.accountId === !!e.cardId) throw new Error('Choose either an account or a credit card.');
+}
+
+// Account expenses move money now. Card expenses stay out of balances until the card is paid.
+function writeExpense(id: string, e: ExpenseInput) {
+  if (e.accountId) post(id, e.accountId, e.jarId, -e.amount);
+}
+
+export function addExpense(e: ExpenseInput) {
+  checkExpense(e);
+  inTx(() => {
+    const t = insertTx({
+      kind: 'expense', date: e.date, description: e.description, amount: e.amount,
+      accountId: e.accountId, cardId: e.cardId, jarId: e.jarId, categoryId: e.categoryId,
+    });
+    writeExpense(t, e);
+  });
+}
+
+export function updateExpense(id: string, e: ExpenseInput) {
+  checkExpense(e);
+  inTx(() => {
+    assertUnpaid(id);
+    db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
+    db.runSync('UPDATE transactions SET date = ?, description = ?, amount = ?, account_id = ?, card_id = ?, jar_id = ?, category_id = ? WHERE id = ?',
+      [e.date, e.description, e.amount, e.accountId, e.cardId, e.jarId, e.categoryId, id]);
+    writeExpense(id, e);
+  });
+}
+
+// Settles the chosen unpaid charges of a card from one account. Each charge's JAR is deducted.
+export function payCard(p: { date: string; accountId: string; cardId: string; chargeIds: string[] }) {
+  const charges = unpaidCharges(p.cardId).filter((c) => p.chargeIds.includes(c.id));
+  if (charges.length === 0) throw new Error('Select at least one unpaid charge.');
+  const total = charges.reduce((s, c) => s + c.amount, 0);
+  if (sumOf('SELECT COALESCE(SUM(amount),0) AS s FROM postings WHERE account_id = ?', [p.accountId]) < total) {
+    throw new Error('The paying account does not have enough money for these charges.');
+  }
+  inTx(() => {
+    const t = insertTx({ kind: 'card_payment', date: p.date, description: 'Card payment', amount: total, accountId: p.accountId, cardId: p.cardId });
+    for (const c of charges) {
+      post(t, p.accountId, c.jar_id, -c.amount);
+      db.runSync('UPDATE transactions SET paid_tx_id = ? WHERE id = ?', [t, c.id]);
+    }
   });
 }
 
@@ -183,9 +307,12 @@ export function addAllocation(x: { date: string; accountId: string; fromJar: str
   });
 }
 
+// Deleting a card payment restores its charges to unpaid. Paid charges can't be deleted directly.
 export function deleteTransaction(id: string) {
+  assertUnpaid(id);
   inTx(() => {
     db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
+    db.runSync('UPDATE transactions SET paid_tx_id = NULL WHERE paid_tx_id = ?', [id]);
     db.runSync('UPDATE transactions SET deleted = 1 WHERE id = ?', [id]);
   });
 }

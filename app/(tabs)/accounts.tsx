@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { accounts, portions } from '../../src/db';
+import { accounts, cards, portions } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { Btn, Card, Empty, Money, Row, Screen, Txt } from '../../src/ui';
 
@@ -18,6 +18,7 @@ function Split({ id }: { id: string }) {
 
 export default function Accounts() {
   const list = useQuery(() => accounts());
+  const cardList = useQuery(() => cards());
   const [open, setOpen] = useState<string | null>(null);
   return (
     <Screen>
@@ -29,6 +30,31 @@ export default function Accounts() {
           <Card>
             <Row left={<Txt bold>{a.name}</Txt>} right={<Money value={a.balance} />} />
             {open === a.id && <Split id={a.id} />}
+          </Card>
+        </Pressable>
+      ))}
+
+      <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>
+      <Btn label="+ Credit card" ghost onPress={() => router.push('/new/card')} />
+      {cardList.length === 0 && <Empty text="No credit cards yet. Add a card to record purchases on it." />}
+      {cardList.map((c) => (
+        <Pressable
+          key={c.id}
+          disabled={c.unpaid === 0}
+          onPress={() => router.push(`/new/pay-card?card=${c.id}`)}
+          accessibilityRole="button"
+        >
+          <Card>
+            <Row
+              left={
+                <>
+                  <Txt bold>{c.name}</Txt>
+                  <Txt sub style={{ fontSize: 13 }}>{`Due day ${c.due_day}`}</Txt>
+                </>
+              }
+              right={<Money value={-c.unpaid} />}
+            />
+            {c.unpaid > 0 && <Txt sub style={{ fontSize: 13, marginTop: 4 }}>Tap to pay</Txt>}
           </Card>
         </Pressable>
       ))}
