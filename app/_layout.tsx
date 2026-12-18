@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import '../src/db'; // opens the database and creates the schema before any screen runs
+import '../src/history'; // records changes to income and expenses
 import { useC } from '../src/ui';
 
 export default function Root() {
@@ -15,6 +16,7 @@ export default function Root() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="new/[kind]" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="history" options={{ title: 'Change history' }} />
     </Stack>
   );
 }

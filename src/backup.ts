@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { db } from './db';
 import { notify } from './store';
+import { installHistory } from './history';
 
 // Tables in dependency order: parents first, children last.
 const TABLES = ['accounts', 'jars', 'jar_targets', 'categories', 'category_budgets', 'cards', 'transactions', 'postings'];
@@ -47,6 +48,8 @@ export async function restoreBackup(): Promise<string | null> {
 
   db.execSync('BEGIN');
   try {
+    // Restored rows are not new changes, so the 'created' trigger is paused and rebuilt below.
+    db.execSync('DROP TRIGGER IF EXISTS tx_history_created');
     [...TABLES].reverse().forEach((t) => db.execSync(`DELETE FROM ${t}`));
     TABLES.forEach((t) => {
       for (const row of data.tables[t] as Record<string, unknown>[]) {
@@ -58,6 +61,7 @@ export async function restoreBackup(): Promise<string | null> {
         );
       }
     });
+    installHistory();
     db.execSync('COMMIT');
   } catch (e) {
     db.execSync('ROLLBACK');
