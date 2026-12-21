@@ -270,7 +270,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true }: { t: Tx; maskable?: boolean }) {
+export function TxRow({ t, maskable = true, compact = false }: { t: Tx; maskable?: boolean; compact?: boolean }) {
   const { valuesHidden } = usePrivacy();
   const detail = [
     t.account_name,
@@ -304,7 +304,7 @@ export function TxRow({ t, maskable = true }: { t: Tx; maskable?: boolean }) {
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
     >
-      <Card style={{ marginBottom: 8 }}>
+      <Card style={{ padding: compact ? 8 : 14, marginBottom: compact ? 4 : 8 }}>
         <Row
           left={
             <>
