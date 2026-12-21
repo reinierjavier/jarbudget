@@ -5,6 +5,16 @@ import { accounts, cards, portions } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { Card, Empty, Money, QuickAction, Row, Screen, Txt, useC } from '../../src/ui';
 
+function CreditCardIcon({ color }: { color: string }) {
+  return (
+    <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 16, height: 11, borderRadius: 2, borderWidth: 1.5, borderColor: color }}>
+        <View style={{ height: 3, marginTop: 2, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
 function AccountRow({
   account,
   expanded,
@@ -26,7 +36,7 @@ function AccountRow({
       accessibilityLabel={expandable ? `${expanded ? 'Hide' : 'Show'} JAR breakdown for ${account.name}` : undefined}
       accessibilityState={expandable ? { expanded } : undefined}
     >
-      <Card>
+      <Card style={{ padding: 8, marginBottom: 4 }}>
         <Row
           left={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -50,9 +60,13 @@ function AccountRow({
           right={<Money value={account.balance} />}
         />
         {expandable && expanded && (
-          <View style={{ marginTop: 10 }}>
+          <View style={{ marginTop: 4, gap: 0 }}>
             {rows.map((r) => (
-              <Row key={r.jar_id} left={<Txt sub>{r.name}</Txt>} right={<Money value={r.amount} />} />
+              <Row
+                key={r.jar_id}
+                left={<Txt sub>{r.name}</Txt>}
+                right={<Money value={r.amount} />}
+              />
             ))}
           </View>
         )}
@@ -88,24 +102,31 @@ export default function Accounts() {
         <QuickAction label="Credit card" icon="+" accessibilityLabel="Add credit card" onPress={() => router.push('/new/card')} />
       </View>
       {cardList.length === 0 && <Empty text="No credit cards yet. Add a card to record purchases on it." />}
-      {cardList.map((c) => (
+      {cardList.map((card) => (
         <Pressable
-          key={c.id}
-          disabled={c.unpaid === 0}
-          onPress={() => router.push(`/new/pay-card?card=${c.id}`)}
+          key={card.id}
+          disabled={card.unpaid === 0}
+          onPress={() => router.push(`/new/pay-card?card=${card.id}`)}
           accessibilityRole="button"
+          accessibilityLabel={`${card.name}, due day ${card.due_day}${card.unpaid > 0 ? ', tap to pay' : ''}`}
         >
-          <Card>
+          <Card style={{ padding: 8, marginBottom: 4 }}>
             <Row
               left={
-                <>
-                  <Txt bold>{c.name}</Txt>
-                  <Txt sub style={{ fontSize: 13 }}>{`Due day ${c.due_day}`}</Txt>
-                </>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                    {card.unpaid > 0 && <CreditCardIcon color={c.accent} />}
+                  </View>
+                  <Txt bold>{card.name}</Txt>
+                  <Txt sub style={{ fontSize: 13 }}>{`Due ${card.due_day}`}</Txt>
+                </View>
               }
-              right={<Money value={-c.unpaid} />}
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Money value={-card.unpaid} />
+                </View>
+              }
             />
-            {c.unpaid > 0 && <Txt sub style={{ fontSize: 13, marginTop: 4 }}>Tap to pay</Txt>}
           </Card>
         </Pressable>
       ))}
