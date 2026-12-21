@@ -126,13 +126,16 @@ export function QuickAction({
   icon,
   accessibilityLabel,
   onPress,
+  tone = 'neutral',
 }: {
   label: string;
   icon: string;
   accessibilityLabel: string;
   onPress: () => void;
+  tone?: 'positive' | 'negative' | 'neutral';
 }) {
   const c = useC();
+  const actionColor = tone === 'positive' ? c.pos : tone === 'negative' ? c.neg : c.sub;
   return (
     <Pressable
       onPress={onPress}
@@ -146,12 +149,12 @@ export function QuickAction({
         paddingVertical: 9,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: c.div,
+        borderColor: tone === 'neutral' ? c.div : actionColor,
         backgroundColor: c.surface,
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Text style={{ color: c.accent, fontSize: 18, lineHeight: 20 }}>{icon}</Text>
+      <Text style={{ color: actionColor, fontSize: 18, lineHeight: 20 }}>{icon}</Text>
       <Text style={{ color: c.text, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );

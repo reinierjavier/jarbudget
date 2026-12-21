@@ -21,9 +21,9 @@ export default function Home() {
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction label="Income" icon="+" accessibilityLabel="Record income" onPress={() => router.push('/new/income')} />
-        <QuickAction label="Expense" icon="−" accessibilityLabel="Record expense" onPress={() => router.push('/new/expense')} />
-        <QuickAction label="Backup" icon="↗" accessibilityLabel="Backup and restore" onPress={() => router.push('/settings')} />
+        <QuickAction label="Income" icon="+" tone="positive" accessibilityLabel="Record income" onPress={() => router.push('/new/income')} />
+        <QuickAction label="Expense" icon="−" tone="negative" accessibilityLabel="Record expense" onPress={() => router.push('/new/expense')} />
+        <QuickAction label="Backup" icon="↗" tone="neutral" accessibilityLabel="Backup and restore" onPress={() => router.push('/settings')} />
       </View>
 
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
