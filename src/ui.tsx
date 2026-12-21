@@ -121,6 +121,42 @@ export function Btn({ label, onPress, ghost, small }: { label: string; onPress: 
   );
 }
 
+export function QuickAction({
+  label,
+  icon,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  icon: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const c = useC();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => ({
+        flex: 1,
+        minWidth: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: c.div,
+        backgroundColor: c.surface,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text style={{ color: c.accent, fontSize: 18, lineHeight: 20 }}>{icon}</Text>
+      <Text style={{ color: c.text, fontSize: 12 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   const c = useC();
   return (

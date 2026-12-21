@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { accounts, cards, portions } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { Btn, Card, Empty, Money, Row, Screen, Txt } from '../../src/ui';
+import { Btn, Card, Empty, Money, QuickAction, Row, Screen, Txt, useC } from '../../src/ui';
 
 function Split({ id }: { id: string }) {
   const rows = useQuery(() => portions(id), [id]);
@@ -20,15 +20,43 @@ export default function Accounts() {
   const list = useQuery(() => accounts());
   const cardList = useQuery(() => cards());
   const [open, setOpen] = useState<string | null>(null);
+  const c = useC();
   return (
     <Screen>
-      <Btn label="+ Account" onPress={() => router.push('/new/account')} />
-      <Btn label="Transfer between accounts" ghost onPress={() => router.push('/new/transfer')} />
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+        <QuickAction label="Account" icon="+" accessibilityLabel="Add account" onPress={() => router.push('/new/account')} />
+        <QuickAction label="Transfer" icon="↔" accessibilityLabel="Transfer between accounts" onPress={() => router.push('/new/transfer')} />
+      </View>
       {list.length === 0 && <Empty text="No accounts yet. Add an account and its current balance." />}
       {list.map((a) => (
-        <Pressable key={a.id} onPress={() => setOpen(open === a.id ? null : a.id)} accessibilityRole="button">
+        <Pressable
+          key={a.id}
+          onPress={() => setOpen(open === a.id ? null : a.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`${open === a.id ? 'Hide' : 'Show'} JAR breakdown for ${a.name}`}
+          accessibilityState={{ expanded: open === a.id }}
+        >
           <Card>
-            <Row left={<Txt bold>{a.name}</Txt>} right={<Money value={a.balance} />} />
+            <Row
+              left={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRightWidth: 2,
+                        borderBottomWidth: 2,
+                        borderColor: c.sub,
+                        transform: [{ rotate: open === a.id ? '225deg' : '45deg' }],
+                      }}
+                    />
+                  </View>
+                  <Txt bold>{a.name}</Txt>
+                </View>
+              }
+              right={<Money value={a.balance} />}
+            />
             {open === a.id && <Split id={a.id} />}
           </Card>
         </Pressable>
