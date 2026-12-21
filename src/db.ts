@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS category_budgets (category_id TEXT NOT NULL, effectiv
 CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, name TEXT NOT NULL, due_day INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL, account_id TEXT, to_account_id TEXT, jar_id TEXT, to_jar_id TEXT, category_id TEXT, deleted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS postings (tx_id TEXT NOT NULL, account_id TEXT NOT NULL, jar_id TEXT NOT NULL, amount INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS postings_acct ON postings (account_id, jar_id);
 CREATE INDEX IF NOT EXISTS postings_jar ON postings (jar_id);
 INSERT OR IGNORE INTO jars (id, name, type) VALUES ('unallocated', 'Unallocated Funds', 'system');
@@ -60,6 +61,17 @@ export type IncomeInput = {
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const one = <T,>(sql: string, p: (string | number | null)[] = []) => db.getFirstSync<T>(sql, p) ?? null;
 const sumOf = (sql: string, p: (string | number | null)[] = []) => one<{ s: number }>(sql, p)?.s ?? 0;
+
+export function getSetting(key: string): string | null {
+  return one<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', [key])?.value ?? null;
+}
+
+export function setSetting(key: string, value: string) {
+  db.runSync(
+    'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    [key, value],
+  );
+}
 
 function inTx(fn: () => void) {
   db.execSync('BEGIN');

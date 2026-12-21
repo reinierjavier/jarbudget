@@ -1,14 +1,68 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import {
   Alert, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle,
 } from 'react-native';
-import { deleteTransaction, Tx } from './db';
+import { deleteTransaction, getSetting, setSetting, Tx } from './db';
 import { fmt, monthLabel, shiftMonth, toDisplay } from './money';
+
+type ThemeMode = 'light' | 'dark';
+
+const savedTheme = getSetting('theme');
+let themePreference: ThemeMode | null =
+  savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : null;
+const themeListeners = new Set<() => void>();
+
+export function useTheme() {
+  const systemTheme = useColorScheme();
+  const [, rerender] = useState(0);
+
+  useEffect(() => {
+    const listener = () => rerender((value) => value + 1);
+    themeListeners.add(listener);
+    return () => {
+      themeListeners.delete(listener);
+    };
+  }, []);
+
+  const mode: ThemeMode = themePreference ?? (systemTheme === 'dark' ? 'dark' : 'light');
+  const toggleTheme = () => {
+    const next: ThemeMode = mode === 'dark' ? 'light' : 'dark';
+    themePreference = next;
+    setSetting('theme', next);
+    themeListeners.forEach((listener) => listener());
+  };
+
+  return { mode, toggleTheme };
+}
+
+export function ThemeToggle() {
+  const { mode, toggleTheme } = useTheme();
+  const c = useC();
+  return (
+    <Pressable
+      onPress={toggleTheme}
+      accessibilityRole="button"
+      accessibilityLabel={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 8,
+        backgroundColor: c.surface,
+      }}
+    >
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: '300' }}>{mode === 'dark' ? '○' : '◐'}</Text>
+    </Pressable>
+  );
+}
 
 // Light and dark palette from PRD section 23.
 export function useC() {
-  const dark = useColorScheme() === 'dark';
+  const { mode } = useTheme();
+  const dark = mode === 'dark';
   return dark
     ? { bg: '#121417', surface: '#1B1F24', text: '#E9EBEE', sub: '#9AA3AE', div: '#2A3038', accent: '#8FB8A6', pos: '#8FC7AE', neg: '#D9907F', onAccent: '#121417' }
     : { bg: '#F7F6F3', surface: '#FFFFFF', text: '#1F2327', sub: '#6B7280', div: '#E7E5E0', accent: '#5E8C7A', pos: '#3F7A63', neg: '#A4584A', onAccent: '#FFFFFF' };

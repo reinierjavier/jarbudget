@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { useC } from '../../src/ui';
+import { ThemeToggle, useC } from '../../src/ui';
 
 const TABS: [string, string][] = [
   ['index', 'Home'], ['accounts', 'Accounts'], ['jars', 'JARs'], ['budget', 'Budget'], ['activity', 'Activity'],
@@ -15,6 +15,7 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: c.surface },
         headerStyle: { backgroundColor: c.surface },
         headerTintColor: c.text,
+        headerRight: () => <ThemeToggle />,
       }}
     >
       {TABS.map(([name, title]) => (
