@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
   accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
@@ -7,7 +7,7 @@ import {
 } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, maskDate, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
-import { Btn, Card, Chip, Chips, Field, Screen, Txt } from '../../src/ui';
+import { Btn, Card, Chip, Chips, Field, Screen, Txt, useC } from '../../src/ui';
 
 const TITLES: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Move money',
@@ -28,10 +28,131 @@ const need = (ok: unknown, msg: string) => {
   if (!ok) throw new Error(msg);
 };
 
+function AccountDropdown({
+  items,
+  value,
+  onChange,
+}: {
+  items: { id: string; name: string }[];
+  value: string | null;
+  onChange: (id: string) => void;
+}) {
+  const c = useC();
+  const [open, setOpen] = useState(false);
+  const selected = items.find((item) => item.id === value);
+
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Pay from account</Txt>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel={`Pay from account: ${selected?.name ?? 'Choose an account'}`}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          backgroundColor: c.bg,
+          borderWidth: 1,
+          borderColor: c.div,
+          borderRadius: 10,
+          padding: 12,
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <Txt>{selected?.name ?? 'Choose an account'}</Txt>
+        <Txt sub>{open ? '⌃' : '⌄'}</Txt>
+      </Pressable>
+      {open && (
+        <View style={{ marginTop: 4, borderWidth: 1, borderColor: c.div, borderRadius: 10, overflow: 'hidden' }}>
+          {items.length === 0 ? (
+            <View style={{ padding: 12 }}>
+              <Txt sub>No accounts available.</Txt>
+            </View>
+          ) : items.map((item, index) => (
+            <Pressable
+              key={item.id}
+              onPress={() => {
+                onChange(item.id);
+                setOpen(false);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: item.id === value }}
+              style={{ padding: 12, backgroundColor: c.surface, borderBottomWidth: index < items.length - 1 ? 1 : 0, borderBottomColor: c.div }}
+            >
+              <Txt>{item.name}</Txt>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function CheckboxMark({ checked, color, onAccent, size = 20 }: { checked: boolean; color: string; onAccent: string; size?: number }) {
+  const c = useC();
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 4,
+        borderWidth: 1.5,
+        borderColor: checked ? color : c.div,
+        backgroundColor: checked ? color : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {checked && <Txt style={{ color: onAccent, fontSize: Math.round(size * 0.7), lineHeight: size - 2, fontWeight: '600' }}>✓</Txt>}
+    </View>
+  );
+}
+
+function ChargeCheckbox({
+  date,
+  description,
+  amount,
+  accessibilityLabel,
+  checked,
+  onPress,
+  color,
+  onAccent,
+}: {
+  date: string;
+  description: string;
+  amount: string;
+  accessibilityLabel: string;
+  checked: boolean;
+  onPress: () => void;
+  color: string;
+  onAccent: string;
+}) {
+  const c = useC();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}
+    >
+      <CheckboxMark checked={checked} color={color} onAccent={onAccent} size={14} />
+      <Txt sub style={{ width: 48, fontSize: 13 }}>{date}</Txt>
+      <Text numberOfLines={1} ellipsizeMode="tail" style={{ flex: 1, color: c.text, fontSize: 13 }}>
+        {description}
+      </Text>
+      <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{amount}</Text>
+    </Pressable>
+  );
+}
+
 export default function NewScreen() {
   const { kind = 'expense', month = thisMonth(), id, card: cardParam } =
     useLocalSearchParams<{ kind: string; month?: string; id?: string; card?: string }>();
   const k = String(kind);
+  const palette = useC();
   const editing = useMemo(() => (id ? getTransaction(id) : null), [id]);
 
   const accts = useQuery(() => accounts());
@@ -66,6 +187,7 @@ export default function NewScreen() {
   const allocated = Object.values(alloc).reduce((s, v) => s + live(v), 0);
   const selected = charges.filter((c) => picked[c.id] !== false);
   const selectedTotal = selected.reduce((s, c) => s + c.amount, 0);
+  const allChargesSelected = charges.length > 0 && selected.length === charges.length;
 
   // An expense is paid from either an account or a credit card, never both.
   const sourceItems = [
@@ -206,20 +328,45 @@ export default function NewScreen() {
 
         {k === 'pay-card' && (
           <>
-            <Pick label="Pay from account" items={accts} value={acct} set={setAcct} />
-            <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Unpaid charges (all selected by default)</Txt>
+            <AccountDropdown items={accts} value={acct} onChange={setAcct} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <Pressable
+                onPress={() => setPicked((previous) => ({
+                  ...previous,
+                  ...Object.fromEntries(charges.map((charge) => [charge.id, !allChargesSelected])),
+                }))}
+                disabled={charges.length === 0}
+                accessibilityRole="checkbox"
+                accessibilityLabel={allChargesSelected ? 'Unselect all charges' : 'Select all charges'}
+                accessibilityState={{ checked: allChargesSelected, disabled: charges.length === 0 }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              >
+                <CheckboxMark checked={allChargesSelected} color={palette.accent} onAccent={palette.onAccent} />
+                <Txt sub>Unpaid charges</Txt>
+              </Pressable>
+              <Txt bold>{`To pay ${fmt(selectedTotal)}`}</Txt>
+            </View>
+            <View style={{ height: 1, backgroundColor: palette.div, marginBottom: 4 }} />
             {charges.length === 0 && <Txt sub>No unpaid charges on this card.</Txt>}
-            <Chips>
-              {charges.map((c) => (
-                <Chip
-                  key={c.id}
-                  label={`${toDisplay(c.date)} ${c.description || c.jar_name} ${fmt(c.amount)}`}
-                  active={picked[c.id] !== false}
-                  onPress={() => setPicked({ ...picked, [c.id]: picked[c.id] === false })}
-                />
-              ))}
-            </Chips>
-            <Txt sub>{`Paying ${fmt(selectedTotal)}`}</Txt>
+            <View>
+              {charges.map((charge) => {
+                const checked = picked[charge.id] !== false;
+                const fullDate = toDisplay(charge.date);
+                return (
+                  <ChargeCheckbox
+                    key={charge.id}
+                    date={fullDate.slice(0, 5)}
+                    description={charge.description || charge.jar_name}
+                    amount={fmt(charge.amount)}
+                    accessibilityLabel={`${fullDate} ${charge.description || charge.jar_name} ${fmt(charge.amount)}`}
+                    checked={checked}
+                    onPress={() => setPicked({ ...picked, [charge.id]: !checked })}
+                    color={palette.accent}
+                    onAccent={palette.onAccent}
+                  />
+                );
+              })}
+            </View>
           </>
         )}
 
@@ -232,7 +379,7 @@ export default function NewScreen() {
           </>
         )}
       </Card>
-      <Btn label="Save" onPress={save} />
+      <Btn label="Pay" onPress={save} />
     </Screen>
   );
 }
