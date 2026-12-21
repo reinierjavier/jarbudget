@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { accounts, cards, portions } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { Btn, Card, Empty, Money, QuickAction, Row, Screen, Txt, useC } from '../../src/ui';
+import { Card, Empty, Money, QuickAction, Row, Screen, Txt, useC } from '../../src/ui';
 
 function Split({ id }: { id: string }) {
   const rows = useQuery(() => portions(id), [id]);
@@ -63,7 +63,9 @@ export default function Accounts() {
       ))}
 
       <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>
-      <Btn label="+ Credit card" ghost onPress={() => router.push('/new/card')} />
+      <View style={{ flexDirection: 'row', width: '50%', marginBottom: 8 }}>
+        <QuickAction label="Credit card" icon="+" accessibilityLabel="Add credit card" onPress={() => router.push('/new/card')} />
+      </View>
       {cardList.length === 0 && <Empty text="No credit cards yet. Add a card to record purchases on it." />}
       {cardList.map((c) => (
         <Pressable
