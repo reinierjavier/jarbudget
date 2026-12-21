@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { ColorValue, Text, View } from 'react-native';
-import { ThemeToggle, useC } from '../../src/ui';
+import { PrivacyToggle, ThemeToggle, useC } from '../../src/ui';
 
 const TABS: [string, string][] = [
   ['index', 'Home'],
@@ -55,7 +55,12 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: c.surface },
         headerStyle: { backgroundColor: c.surface },
         headerTintColor: c.text,
-        headerRight: () => <ThemeToggle />,
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <PrivacyToggle />
+            <ThemeToggle />
+          </View>
+        ),
       }}
     >
       {TABS.map(([name, title]) => (
@@ -65,6 +70,7 @@ export default function TabsLayout() {
           options={{
             title,
             tabBarIcon: ({ color }) => <TabIcon name={name} color={color} />,
+            ...(name === 'activity' ? { headerRight: () => <ThemeToggle /> } : {}),
           }}
         />
       ))}

@@ -29,10 +29,12 @@ const need = (ok: unknown, msg: string) => {
 };
 
 function AccountDropdown({
+  label,
   items,
   value,
   onChange,
 }: {
+  label: string;
   items: { id: string; name: string }[];
   value: string | null;
   onChange: (id: string) => void;
@@ -43,11 +45,11 @@ function AccountDropdown({
 
   return (
     <View style={{ marginBottom: 12 }}>
-      <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Pay from account</Txt>
+      <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>{label}</Txt>
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
-        accessibilityLabel={`Pay from account: ${selected?.name ?? 'Choose an account'}`}
+        accessibilityLabel={`${label}: ${selected?.name ?? 'Choose an account'}`}
         accessibilityState={{ expanded: open }}
         style={({ pressed }) => ({
           flexDirection: 'row',
@@ -305,7 +307,7 @@ export default function NewScreen() {
         {k === 'transfer' && <Pick label="From account" items={accts} value={acct} set={setAcct} />}
         {k === 'transfer' && <Pick label="To account" items={accts} value={toAcct} set={setToAcct} />}
         {k === 'transfer' && acct && <Pick label="JAR it comes from" items={partChips} value={jar} set={setJar} />}
-        {k === 'allocate' && <Pick label="Account" items={accts} value={acct} set={setAcct} />}
+        {k === 'allocate' && <AccountDropdown label="Account" items={accts} value={acct} onChange={setAcct} />}
         {k === 'allocate' && acct && <Pick label="From JAR" items={partChips} value={jar} set={setJar} />}
         {k === 'allocate' && acct && <Pick label="To JAR" items={jarChoices} value={toJar} set={setToJar} />}
 
@@ -328,7 +330,7 @@ export default function NewScreen() {
 
         {k === 'pay-card' && (
           <>
-            <AccountDropdown items={accts} value={acct} onChange={setAcct} />
+            <AccountDropdown label="Pay from account" items={accts} value={acct} onChange={setAcct} />
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
               <Pressable
                 onPress={() => setPicked((previous) => ({
@@ -379,7 +381,7 @@ export default function NewScreen() {
           </>
         )}
       </Card>
-      <Btn label="Pay" onPress={save} />
+      <Btn label="Save" onPress={save} />
     </Screen>
   );
 }

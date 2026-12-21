@@ -12,6 +12,8 @@ const savedTheme = getSetting('theme');
 let themePreference: ThemeMode | null =
   savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : null;
 const themeListeners = new Set<() => void>();
+let valuesHidden = getSetting('values_hidden') === 'true';
+const privacyListeners = new Set<() => void>();
 
 export function useTheme() {
   const systemTheme = useColorScheme();
@@ -36,6 +38,27 @@ export function useTheme() {
   return { mode, toggleTheme };
 }
 
+export function usePrivacy() {
+  const [, rerender] = useState(0);
+
+  useEffect(() => {
+    const listener = () => rerender((value) => value + 1);
+    privacyListeners.add(listener);
+    return () => {
+      privacyListeners.delete(listener);
+    };
+  }, []);
+
+  const toggleValues = () => {
+    valuesHidden = !valuesHidden;
+    setSetting('values_hidden', String(valuesHidden));
+    privacyListeners.forEach((listener) => listener());
+  };
+
+  const formatAmount = (value: number) => valuesHidden ? '••••' : fmt(value);
+  return { valuesHidden, toggleValues, formatAmount };
+}
+
 export function ThemeToggle() {
   const { mode, toggleTheme } = useTheme();
   const c = useC();
@@ -55,6 +78,36 @@ export function ThemeToggle() {
       }}
     >
       <Text style={{ color: c.text, fontSize: 18, fontWeight: '300' }}>{mode === 'dark' ? '○' : '◐'}</Text>
+    </Pressable>
+  );
+}
+
+export function PrivacyToggle() {
+  const { valuesHidden, toggleValues } = usePrivacy();
+  const c = useC();
+  return (
+    <Pressable
+      onPress={toggleValues}
+      accessibilityRole="button"
+      accessibilityLabel={valuesHidden ? 'Show values' : 'Hide values'}
+      accessibilityState={{ selected: valuesHidden }}
+      style={({ pressed }) => ({
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 4,
+        backgroundColor: c.surface,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <View style={{ width: 20, height: 14, borderWidth: 1.5, borderColor: c.text, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.text }} />
+        {valuesHidden && (
+          <View style={{ position: 'absolute', width: 25, height: 1.5, backgroundColor: c.text, transform: [{ rotate: '-35deg' }] }} />
+        )}
+      </View>
     </Pressable>
   );
 }
@@ -87,10 +140,15 @@ export function Txt({ children, sub, big, bold, style }: { children?: ReactNode;
   return <Text style={[{ color: sub ? c.sub : c.text, fontSize: big ? 28 : 16, fontWeight: bold ? '600' : '400' }, style]}>{children}</Text>;
 }
 
-export function Money({ value, sign, big, neutral }: { value: number; sign?: boolean; big?: boolean; neutral?: boolean }) {
+export function Money({ value, sign, big, neutral, maskable = true }: { value: number; sign?: boolean; big?: boolean; neutral?: boolean; maskable?: boolean }) {
   const c = useC();
+  const { valuesHidden } = usePrivacy();
   const color = neutral || value === 0 ? c.sub : value > 0 ? c.pos : c.neg;
-  return <Text style={{ color, fontSize: big ? 28 : 16, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmt(value, sign)}</Text>;
+  return (
+    <Text style={{ color, fontSize: big ? 28 : 16, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+      {maskable && valuesHidden ? '••••' : fmt(value, sign)}
+    </Text>
+  );
 }
 
 export function Row({ left, right }: { left: ReactNode; right?: ReactNode }) {
@@ -212,7 +270,8 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t }: { t: Tx }) {
+export function TxRow({ t, maskable = true }: { t: Tx; maskable?: boolean }) {
+  const { valuesHidden } = usePrivacy();
   const detail = [
     t.account_name,
     t.to_account_name && `→ ${t.to_account_name}`,
@@ -240,7 +299,11 @@ export function TxRow({ t }: { t: Tx }) {
     Alert.alert(KIND_LABEL[t.kind], title, buttons);
   };
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${fmt(t.amount)}`}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
+    >
       <Card style={{ marginBottom: 8 }}>
         <Row
           left={
@@ -249,7 +312,9 @@ export function TxRow({ t }: { t: Tx }) {
               <Txt sub style={{ fontSize: 13 }}>{`${toDisplay(t.date)}${detail ? ` · ${detail}` : ''}`}</Txt>
             </>
           }
-          right={signed !== 0 ? <Money value={signed} sign /> : <Money value={t.amount} neutral />}
+          right={signed !== 0
+            ? <Money value={signed} sign maskable={maskable} />
+            : <Money value={t.amount} neutral maskable={maskable} />}
         />
       </Card>
     </Pressable>

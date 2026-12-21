@@ -1,6 +1,5 @@
-import { accounts, jars, UNALLOC } from '../../src/db';
+import { accounts, jars } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { fmt } from '../../src/money';
 import { Card, Empty, Money, QuickAction, Row, Screen, Txt } from '../../src/ui';
 import { router } from 'expo-router';
 import { thisMonth } from '../../src/money';
@@ -10,14 +9,12 @@ export default function Home() {
   const accts = useQuery(() => accounts());
   const js = useQuery(() => jars(thisMonth()));
   const total = accts.reduce((s, a) => s + a.balance, 0);
-  const unalloc = js.find((j) => j.id === UNALLOC)?.balance ?? 0;
 
   return (
     <Screen>
       <Card>
         <Txt sub>Total household money</Txt>
         <Money value={total} big />
-        <Txt sub style={{ marginTop: 6 }}>{`In JARs ${fmt(total - unalloc)} · Unallocated ${fmt(unalloc)}`}</Txt>
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>

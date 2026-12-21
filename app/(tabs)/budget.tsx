@@ -4,12 +4,13 @@ import { View } from 'react-native';
 import { categories, jars, monthSpend, transactions } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { budgetStatus, fmt, thisMonth } from '../../src/money';
-import { Btn, Card, Chip, Chips, Empty, MonthBar, Row, Screen, Txt, TxRow } from '../../src/ui';
+import { budgetStatus, thisMonth } from '../../src/money';
+import { Btn, Card, Chip, Chips, Empty, MonthBar, Row, Screen, Txt, TxRow, usePrivacy } from '../../src/ui';
 
 export default function Budget() {
   const [month, setMonth] = useState(thisMonth());
   const [view, setView] = useState<'date' | 'category'>('date');
+  const { formatAmount } = usePrivacy();
   const js = useQuery(() => jars(month), [month]);
   const cats = useQuery(() => categories(month), [month]);
   const exps = useQuery(() => transactions(month).filter((t) => t.kind === 'expense'), [month]);
@@ -36,8 +37,8 @@ export default function Budget() {
       ) : (
         <Card>
           <Row left={<Txt bold>{bj.name}</Txt>} right={<Txt sub>{budgetStatus(spent, bj.target)}</Txt>} />
-          <Txt sub style={{ marginTop: 6 }}>{`Budget ${bj.target != null ? fmt(bj.target) : 'not set'} · Spent ${fmt(spent)}`}</Txt>
-          {bj.target != null && <Txt sub>{`Remaining ${fmt(bj.target - spent)}`}</Txt>}
+          <Txt sub style={{ marginTop: 6 }}>{`Budget ${bj.target != null ? formatAmount(bj.target) : 'not set'} · Spent ${formatAmount(spent)}`}</Txt>
+          {bj.target != null && <Txt sub>{`Remaining ${formatAmount(bj.target - spent)}`}</Txt>}
         </Card>
       )}
 
@@ -47,7 +48,7 @@ export default function Budget() {
         <Card key={k.id}>
           <Txt bold>{k.name}</Txt>
           <Txt sub style={{ fontSize: 13 }}>
-            {k.budget == null ? `${fmt(k.spent)} spent · No budget` : `${fmt(k.spent)} of ${fmt(k.budget)} · ${budgetStatus(k.spent, k.budget)}`}
+            {k.budget == null ? `${formatAmount(k.spent)} spent · No budget` : `${formatAmount(k.spent)} of ${formatAmount(k.budget)} · ${budgetStatus(k.spent, k.budget)}`}
           </Txt>
         </Card>
       ))}
@@ -62,7 +63,7 @@ export default function Budget() {
       {view === 'category' &&
         groups.map((g) => (
           <View key={g.name} style={{ marginBottom: 8 }}>
-            <Row left={<Txt bold>{g.name}</Txt>} right={<Txt>{fmt(g.total)}</Txt>} />
+            <Row left={<Txt bold>{g.name}</Txt>} right={<Txt>{formatAmount(g.total)}</Txt>} />
             {g.rows.map((t) => <TxRow key={t.id} t={t} />)}
           </View>
         ))}
