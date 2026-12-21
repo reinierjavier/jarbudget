@@ -5,14 +5,59 @@ import { accounts, cards, portions } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { Card, Empty, Money, QuickAction, Row, Screen, Txt, useC } from '../../src/ui';
 
-function Split({ id }: { id: string }) {
-  const rows = useQuery(() => portions(id), [id]);
+function AccountRow({
+  account,
+  expanded,
+  onToggle,
+  indicatorColor,
+}: {
+  account: { id: string; name: string; balance: number };
+  expanded: boolean;
+  onToggle: () => void;
+  indicatorColor: string;
+}) {
+  const rows = useQuery(() => portions(account.id), [account.id]);
+  const expandable = rows.length > 0;
+
   return (
-    <View style={{ marginTop: 10 }}>
-      {rows.map((r) => (
-        <Row key={r.jar_id} left={<Txt sub>{r.name}</Txt>} right={<Money value={r.amount} />} />
-      ))}
-    </View>
+    <Pressable
+      onPress={expandable ? onToggle : undefined}
+      accessibilityRole={expandable ? 'button' : undefined}
+      accessibilityLabel={expandable ? `${expanded ? 'Hide' : 'Show'} JAR breakdown for ${account.name}` : undefined}
+      accessibilityState={expandable ? { expanded } : undefined}
+    >
+      <Card>
+        <Row
+          left={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                {expandable && (
+                  <View
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRightWidth: 2,
+                      borderBottomWidth: 2,
+                      borderColor: indicatorColor,
+                      transform: [{ rotate: expanded ? '225deg' : '45deg' }],
+                    }}
+                  />
+                )}
+              </View>
+              <Txt bold>{account.name}</Txt>
+            </View>
+          }
+          right={<Money value={account.balance} />}
+        />
+        {expandable && expanded && (
+          <View style={{ marginTop: 10 }}>
+            {rows.map((r) => (
+              <Row key={r.jar_id} left={<Txt sub>{r.name}</Txt>} right={<Money value={r.amount} />} />
+            ))}
+          </View>
+        )}
+      </Card>
+    </Pressable>
   );
 }
 
@@ -29,37 +74,13 @@ export default function Accounts() {
       </View>
       {list.length === 0 && <Empty text="No accounts yet. Add an account and its current balance." />}
       {list.map((a) => (
-        <Pressable
+        <AccountRow
           key={a.id}
-          onPress={() => setOpen(open === a.id ? null : a.id)}
-          accessibilityRole="button"
-          accessibilityLabel={`${open === a.id ? 'Hide' : 'Show'} JAR breakdown for ${a.name}`}
-          accessibilityState={{ expanded: open === a.id }}
-        >
-          <Card>
-            <Row
-              left={
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
-                    <View
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRightWidth: 2,
-                        borderBottomWidth: 2,
-                        borderColor: c.sub,
-                        transform: [{ rotate: open === a.id ? '225deg' : '45deg' }],
-                      }}
-                    />
-                  </View>
-                  <Txt bold>{a.name}</Txt>
-                </View>
-              }
-              right={<Money value={a.balance} />}
-            />
-            {open === a.id && <Split id={a.id} />}
-          </Card>
-        </Pressable>
+          account={a}
+          expanded={open === a.id}
+          onToggle={() => setOpen(open === a.id ? null : a.id)}
+          indicatorColor={c.sub}
+        />
       ))}
 
       <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>
