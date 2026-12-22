@@ -67,7 +67,7 @@ export function ThemeToggle() {
       onPress={toggleTheme}
       accessibilityRole="button"
       accessibilityLabel={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-      style={{
+      style={({ pressed }) => ({
         width: 36,
         height: 36,
         borderRadius: 18,
@@ -75,9 +75,42 @@ export function ThemeToggle() {
         justifyContent: 'center',
         marginRight: 8,
         backgroundColor: c.surface,
-      }}
+        opacity: pressed ? 0.7 : 1,
+      })}
     >
-      <Text style={{ color: c.text, fontSize: 18, fontWeight: '300' }}>{mode === 'dark' ? '○' : '◐'}</Text>
+      {mode === 'dark' ? (
+        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.text }}>
+          <View style={{ position: 'absolute', top: -2, left: 6, width: 13, height: 13, borderRadius: 7, backgroundColor: c.surface }} />
+        </View>
+      ) : (
+        <View style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
+          {([
+            [0.5, 7.5, '0deg'],
+            [2.5, 11.5, '45deg'],
+            [6.5, 13.5, '90deg'],
+            [10.5, 11.5, '135deg'],
+            [12.5, 7.5, '180deg'],
+            [10.5, 3.5, '225deg'],
+            [6.5, 1.5, '270deg'],
+            [2.5, 3.5, '315deg'],
+          ] as const).map(([top, left, rotation], index) => (
+            <View
+              key={index}
+              style={{
+                position: 'absolute',
+                top,
+                left,
+                width: 1,
+                height: 3,
+                borderRadius: 0.5,
+                backgroundColor: c.text,
+                transform: [{ rotate: rotation }],
+              }}
+            />
+          ))}
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.text }} />
+        </View>
+      )}
     </Pressable>
   );
 }
