@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import {
   Alert, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle,
 } from 'react-native';
@@ -135,12 +136,11 @@ export function PrivacyToggle() {
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <View style={{ width: 20, height: 14, borderWidth: 1.5, borderColor: c.text, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.text }} />
-        {valuesHidden && (
-          <View style={{ position: 'absolute', width: 25, height: 1.5, backgroundColor: c.text, transform: [{ rotate: '-35deg' }] }} />
-        )}
-      </View>
+      <Ionicons
+        name={valuesHidden ? 'eye-off-outline' : 'eye-outline'}
+        size={20}
+        color={c.text}
+      />
     </Pressable>
   );
 }
