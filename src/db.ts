@@ -12,7 +12,8 @@ db.execSync(`
 PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS jars (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, is_budget INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS jar_targets (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (jar_id, effective_month));
+CREATE TABLE IF NOT EXISTS jar_targets (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER NOT NULL, cleared INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (jar_id, effective_month));
+CREATE TABLE IF NOT EXISTS jar_archive (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY (jar_id, effective_month));
 CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS category_budgets (category_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER, PRIMARY KEY (category_id, effective_month));
 CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, name TEXT NOT NULL, due_day INTEGER NOT NULL);
@@ -34,9 +35,10 @@ const addColumn = (table: string, column: string, type: string) => {
 };
 addColumn('transactions', 'card_id', 'TEXT');
 addColumn('transactions', 'paid_tx_id', 'TEXT');
+addColumn('jar_targets', 'cleared', 'INTEGER NOT NULL DEFAULT 0');
 
 export type Account = { id: string; name: string; balance: number };
-export type Jar = { id: string; name: string; type: string; is_budget: number; balance: number; target: number | null; funded: number };
+export type Jar = { id: string; name: string; type: string; is_budget: number; is_archived: number; balance: number; target: number | null; funded: number };
 export type Part = { jar_id: string; name: string; amount: number };
 export type Category = { id: string; name: string; budget: number | null; spent: number };
 export type Card = { id: string; name: string; due_day: number; unpaid: number };
@@ -118,14 +120,17 @@ export const accounts = () =>
     COALESCE((SELECT SUM(amount) FROM postings p WHERE p.account_id = a.id), 0) AS balance
     FROM accounts a ORDER BY a.rowid`);
 
-export const jars = (month: string) =>
+export const jars = (month: string, includeArchived = false) =>
   db.getAllSync<Jar>(`SELECT j.id, j.name, j.type, j.is_budget,
+    COALESCE((SELECT s.archived FROM jar_archive s WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) AS is_archived,
     COALESCE((SELECT SUM(amount) FROM postings p WHERE p.jar_id = j.id), 0) AS balance,
-    (SELECT t.amount FROM jar_targets t WHERE t.jar_id = j.id AND t.effective_month <= ? ORDER BY t.effective_month DESC LIMIT 1) AS target,
+    (SELECT CASE WHEN t.cleared = 1 THEN NULL ELSE t.amount END FROM jar_targets t WHERE t.jar_id = j.id AND t.effective_month <= ? ORDER BY t.effective_month DESC LIMIT 1) AS target,
     COALESCE((SELECT SUM(p.amount) FROM postings p JOIN transactions x ON x.id = p.tx_id
       WHERE p.jar_id = j.id AND (x.kind = 'income' OR (x.kind = 'allocation' AND x.to_jar_id = j.id))
         AND substr(x.date, 1, 7) = ?), 0) AS funded
-    FROM jars j ORDER BY j.rowid`, [month, month]);
+    FROM jars j
+    WHERE (? = 1 OR COALESCE((SELECT s.archived FROM jar_archive s WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) = 0)
+    ORDER BY j.rowid`, [month, month, month, includeArchived ? 1 : 0, month]);
 
 export const portions = (accountId: string) =>
   db.getAllSync<Part>(`SELECT p.jar_id, j.name, SUM(p.amount) AS amount
@@ -217,6 +222,61 @@ export function createJar(j: { name: string; type: 'rollover' | 'fixed'; target:
     if (j.isBudget) db.runSync('UPDATE jars SET is_budget = 0');
     db.runSync('INSERT INTO jars (id, name, type, is_budget) VALUES (?,?,?,?)', [id, j.name.trim(), j.type, j.isBudget ? 1 : 0]);
     if (j.target) db.runSync('INSERT INTO jar_targets (jar_id, effective_month, amount) VALUES (?,?,?)', [id, j.month, j.target]);
+  });
+}
+
+export function setBudgetJar(budgetJarId: string, month: string) {
+  if (!jars(month).some((jar) => jar.id === budgetJarId && jar.id !== UNALLOC)) {
+    throw new Error('Choose an active JAR as the Budget JAR.');
+  }
+  inTx(() => {
+    db.runSync('UPDATE jars SET is_budget = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE id <> ?', [budgetJarId, UNALLOC]);
+  });
+}
+
+export function saveJarTarget(jarId: string, month: string, target: number | null) {
+  if (!jars(month).some((jar) => jar.id === jarId && jar.id !== UNALLOC)) {
+    throw new Error('This JAR is not active for the selected month.');
+  }
+  if (target !== null && (!Number.isSafeInteger(target) || target < 0)) {
+    throw new Error('Enter a valid monthly target.');
+  }
+  inTx(() => {
+    db.runSync(
+      'INSERT OR REPLACE INTO jar_targets (jar_id, effective_month, amount, cleared) VALUES (?,?,?,?)',
+      [jarId, month, target ?? 0, target === null ? 1 : 0],
+    );
+  });
+}
+
+export function archiveJar(jarId: string, month: string) {
+  const jar = one<{ id: string; is_budget: number }>('SELECT id, is_budget FROM jars WHERE id = ?', [jarId]);
+  if (!jar || jarId === UNALLOC) throw new Error('This JAR no longer exists.');
+  const activeJars = jars(month).filter((item) => item.id !== UNALLOC);
+  if (!activeJars.some((item) => item.id === jarId)) throw new Error('This JAR is already archived for this month.');
+
+  const currentBudgetJar = activeJars.find((item) => item.is_budget === 1);
+  if (jar.is_budget === 1 || !currentBudgetJar) {
+    throw new Error('Choose another active JAR as the Budget JAR before archiving this one.');
+  }
+
+  inTx(() => {
+    db.runSync('INSERT OR REPLACE INTO jar_archive (jar_id, effective_month, archived) VALUES (?,?,1)', [jarId, month]);
+    db.runSync('UPDATE jars SET is_budget = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE id <> ?', [currentBudgetJar.id, UNALLOC]);
+  });
+}
+
+export function restoreJar(jarId: string, month: string) {
+  if (!one<{ id: string }>('SELECT id FROM jars WHERE id = ? AND id <> ?', [jarId, UNALLOC])) {
+    throw new Error('This JAR no longer exists.');
+  }
+  const archived = one<{ archived: number }>(
+    'SELECT archived FROM jar_archive WHERE jar_id = ? AND effective_month <= ? ORDER BY effective_month DESC LIMIT 1',
+    [jarId, month],
+  )?.archived ?? 0;
+  if (archived !== 1) throw new Error('This JAR is already active for this month.');
+  inTx(() => {
+    db.runSync('INSERT OR REPLACE INTO jar_archive (jar_id, effective_month, archived) VALUES (?,?,0)', [jarId, month]);
   });
 }
 

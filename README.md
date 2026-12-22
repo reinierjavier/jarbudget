@@ -14,7 +14,7 @@ Use Node.js 22.13 or later in the 22.x line, or 24.3 or later; Expo SDK 58 does 
 ## What is built
 
 - Accounts with a current balance, a per-JAR split when expanded, and transfers that choose the JAR to move.
-- JARs: rollover or fixed-payment, one designated Budget JAR, monthly targets with effective-month history, funding status per month.
+- JARs: rollover or fixed-payment, a Manage JARs screen for selecting one Budget JAR, editing monthly targets, and archiving or restoring JARs by effective month while preserving history and balances.
 - Income, with optional allocation across JARs and the remainder to Unallocated Funds.
 - Expenses charged to an account and a JAR (or Unallocated). Categories appear when the Budget JAR is chosen.
 - Moving money between JARs within one account, without changing account balances.

@@ -32,6 +32,7 @@ export default function Jars() {
       <MonthBar value={month} onChange={setMonth} />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
         <QuickAction label="JAR" icon="+" accessibilityLabel="Add JAR" onPress={() => router.push('/new/jar')} />
+        <QuickAction label="Manage" icon="⚙" accessibilityLabel="Manage JARs" onPress={() => router.push('/manage-jars')} />
         <QuickAction label="Move" icon="↔" accessibilityLabel="Move money between JARs" onPress={() => router.push('/new/allocate')} />
       </View>
       {mine.length === 0 && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
