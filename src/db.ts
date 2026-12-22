@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS jar_targets (jar_id TEXT NOT NULL, effective_month TE
 CREATE TABLE IF NOT EXISTS jar_archive (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY (jar_id, effective_month));
 CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS category_budgets (category_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER, PRIMARY KEY (category_id, effective_month));
-CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, name TEXT NOT NULL, due_day INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, name TEXT NOT NULL, due_day INTEGER NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL, account_id TEXT, to_account_id TEXT, jar_id TEXT, to_jar_id TEXT, category_id TEXT, deleted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS postings (tx_id TEXT NOT NULL, account_id TEXT NOT NULL, jar_id TEXT NOT NULL, amount INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -37,6 +37,7 @@ addColumn('transactions', 'card_id', 'TEXT');
 addColumn('transactions', 'paid_tx_id', 'TEXT');
 addColumn('jar_targets', 'cleared', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('accounts', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('cards', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
 
 export type Account = { id: string; name: string; balance: number };
 export type Jar = { id: string; name: string; type: string; is_budget: number; is_archived: number; balance: number; target: number | null; funded: number };
@@ -158,7 +159,7 @@ export const monthSpend = (month: string, jarId: string) =>
 export const cards = () =>
   db.getAllSync<Card>(`SELECT c.id, c.name, c.due_day,
     COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.card_id = c.id AND x.kind = 'expense' AND x.paid_tx_id IS NULL AND x.deleted = 0), 0) AS unpaid
-    FROM cards c ORDER BY c.rowid`);
+    FROM cards c ORDER BY c.sort_order, c.rowid`);
 
 export const unpaidCharges = (cardId: string) =>
   db.getAllSync<Charge>(`SELECT x.id, x.date, x.description, x.amount, x.jar_id, COALESCE(j.name, 'Unallocated Funds') AS jar_name
@@ -252,14 +253,41 @@ export function reorderAccounts(orderedIds: string[]) {
   });
 }
 
-export function updateCardDetails(cardId: string, name: string, dueDay: number) {
-  if (!name.trim()) throw new Error('Enter a name for the credit card.');
-  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error('Enter a due day from 1 to 31.');
-  if (!one<{ id: string }>('SELECT id FROM cards WHERE id = ?', [cardId])) {
-    throw new Error('This credit card no longer exists.');
+export function reorderCards(orderedIds: string[]) {
+  const currentIds = cards().map((card) => card.id);
+  if (
+    orderedIds.length !== currentIds.length
+    || new Set(orderedIds).size !== currentIds.length
+    || orderedIds.some((id) => !currentIds.includes(id))
+  ) {
+    throw new Error('The credit card order changed. Refresh and try again.');
   }
+  if (orderedIds.every((id, index) => id === currentIds[index])) return;
   inTx(() => {
-    db.runSync('UPDATE cards SET name = ?, due_day = ? WHERE id = ?', [name.trim(), dueDay, cardId]);
+    orderedIds.forEach((id, sortOrder) => {
+      db.runSync('UPDATE cards SET sort_order = ? WHERE id = ?', [sortOrder, id]);
+    });
+  });
+}
+
+export function updateCardDetails(updates: { id: string; name: string; dueDay: number }[]) {
+  for (const update of updates) {
+    if (!update.name.trim()) throw new Error('Enter a name for each credit card.');
+    if (!Number.isInteger(update.dueDay) || update.dueDay < 1 || update.dueDay > 31) {
+      throw new Error('Enter a due day from 1 to 31.');
+    }
+    if (!one<{ id: string }>('SELECT id FROM cards WHERE id = ?', [update.id])) {
+      throw new Error('A credit card no longer exists.');
+    }
+  }
+  if (new Set(updates.map((update) => update.id)).size !== updates.length) {
+    throw new Error('A credit card was included more than once.');
+  }
+  if (updates.length === 0) return;
+  inTx(() => {
+    updates.forEach(({ id, name, dueDay }) => {
+      db.runSync('UPDATE cards SET name = ?, due_day = ? WHERE id = ?', [name.trim(), dueDay, id]);
+    });
   });
 }
 
@@ -362,7 +390,8 @@ export function createCard(name: string, dueDay: number) {
   if (!name.trim()) throw new Error('Enter a name for the card.');
   if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error('Enter a due day from 1 to 31.');
   inTx(() => {
-    db.runSync('INSERT INTO cards (id, name, due_day) VALUES (?,?,?)', [newId(), name.trim(), dueDay]);
+    const sortOrder = one<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM cards')?.next ?? 0;
+    db.runSync('INSERT INTO cards (id, name, due_day, sort_order) VALUES (?,?,?,?)', [newId(), name.trim(), dueDay, sortOrder]);
   });
 }
 
