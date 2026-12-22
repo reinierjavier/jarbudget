@@ -17,6 +17,7 @@ Use Node.js 22.13 or later in the 22.x line, or 24.3 or later; Expo SDK 58 does 
 - JARs: rollover or fixed-payment, a Manage JARs screen for selecting one Budget JAR, editing monthly targets, and archiving or restoring JARs by effective month while preserving history and balances.
 - Income, with optional allocation across JARs and the remainder to Unallocated Funds.
 - Expenses charged to an account and a JAR (or Unallocated). Categories appear when the Budget JAR is chosen.
+- Debt tracking through named Debt JARs, with unpaid card charges, person history, settled-person archiving, and Home totals.
 - Moving money between JARs within one account, without changing account balances.
 - Budget screen: monthly budget, spent, remaining, status, and category budgets set from a chosen month onward.
 - Activity by month, with delete. Every balance is recalculated from the ledger, so deletion is always consistent.

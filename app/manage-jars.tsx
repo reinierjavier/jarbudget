@@ -18,7 +18,7 @@ const draftFor = (jar: Jar): JarDraft => ({
 
 export default function ManageJars() {
   const [month, setMonth] = useState(thisMonth());
-  const items = useQuery(() => jars(month, true).filter((jar) => jar.id !== UNALLOC), [month]);
+  const items = useQuery(() => jars(month, true).filter((jar) => jar.id !== UNALLOC && jar.is_debt !== 1), [month]);
   const activeItems = items.filter((jar) => jar.is_archived !== 1);
   const [drafts, setDrafts] = useState<Record<string, JarDraft>>(() => Object.fromEntries(
     activeItems.map((jar) => [jar.id, draftFor(jar)]),
@@ -36,7 +36,7 @@ export default function ManageJars() {
   }, [items]);
 
   const changeMonth = (nextMonth: string) => {
-    const nextItems = jars(nextMonth, true).filter((jar) => jar.id !== UNALLOC && jar.is_archived !== 1);
+    const nextItems = jars(nextMonth, true).filter((jar) => jar.id !== UNALLOC && jar.is_debt !== 1 && jar.is_archived !== 1);
     setDrafts(Object.fromEntries(nextItems.map((jar) => [jar.id, draftFor(jar)])));
     setMonth(nextMonth);
   };
@@ -125,7 +125,7 @@ export default function ManageJars() {
     <Screen>
       <MonthBar value={month} onChange={changeMonth} />
       {items.length === 0 ? (
-        <Empty text="No JARs yet." />
+        <Empty text="No regular JARs to manage here. Debt JARs are managed from the JARs page." />
       ) : (
         <>
           {activeItems.length === 0 && <Empty text="No active JARs for this month." />}

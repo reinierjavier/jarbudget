@@ -3,7 +3,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
-  accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
+  accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard, createDebtPerson,
   createJar, getTransaction, jars, payCard, portions, saveCategoryBudget, unpaidCharges, updateExpense, updateIncome, UNALLOC,
 } from '../../src/db';
 import { useQuery } from '../../src/store';
@@ -12,7 +12,7 @@ import { Btn, Card, Chip, Chips, Field, Screen, Txt, useC } from '../../src/ui';
 
 const TITLES: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Move money',
-  account: 'New account', jar: 'New JAR', category: 'Category budget', card: 'New credit card', 'pay-card': 'Pay card',
+  account: 'New account', debt: 'Add person', jar: 'New JAR', category: 'Category budget', card: 'New credit card', 'pay-card': 'Pay card',
 };
 
 // Strict parse for saving: blank means zero, anything else must be a valid amount.
@@ -190,8 +190,10 @@ export default function NewScreen() {
 
   // JARs held in the selected account (used by transfer and move-money forms).
   const parts = useQuery(() => (acct ? portions(acct) : []), [acct]);
-  const partChips = parts.map((p) => ({ id: p.jar_id, name: `${p.name} ${fmt(p.amount)}` }));
-  const jarChoices = js.map((j) => ({ id: j.id, name: j.name }));
+  const partChips = parts.filter((part) => part.is_debt !== 1)
+    .map((p) => ({ id: p.jar_id, name: `${p.name} ${fmt(p.amount)}` }));
+  const jarChoices = js.map((j) => ({ id: j.id, name: j.is_debt === 1 ? `Debt · ${j.name}` : j.name }));
+  const movableJarChoices = js.filter((j) => j.is_debt !== 1).map((j) => ({ id: j.id, name: j.name }));
   const chosenJar = js.find((j) => j.id === jar);
   const allocated = Object.values(alloc).reduce((s, v) => s + live(v), 0);
   const selected = charges.filter((c) => picked[c.id] !== false);
@@ -222,6 +224,8 @@ export default function NewScreen() {
         else createAccount(name, money(amount), today());
       } else if (k === 'card') {
         createCard(name, Number(dueDay));
+      } else if (k === 'debt') {
+        createDebtPerson(name);
       } else if (k === 'jar') {
         createJar({ name, type, target: money(amount), isBudget, month });
       } else if (k === 'category') {
@@ -293,7 +297,7 @@ export default function NewScreen() {
       setDatePickerOpen(true);
     }
   };
-  const showAmount = !['card', 'pay-card'].includes(k) && !(k === 'account' && accountType === 'card');
+  const showAmount = !['card', 'debt', 'pay-card'].includes(k) && !(k === 'account' && accountType === 'card');
 
   return (
     <Screen>
@@ -333,12 +337,12 @@ export default function NewScreen() {
             </View>
           </View>
         )}
-        {['account', 'jar', 'category', 'card'].includes(k) && (
+        {['account', 'debt', 'jar', 'category', 'card'].includes(k) && (
           <Field
             label="Name"
             value={name}
             onChangeText={setName}
-            placeholder={k === 'account' ? 'e.g. BDO' : k === 'card' ? 'e.g. BPI Visa' : k === 'jar' ? 'e.g. Baby Savings' : 'e.g. Electricity'}
+            placeholder={k === 'account' ? 'e.g. BDO' : k === 'card' ? 'e.g. BPI Visa' : k === 'debt' ? 'e.g. Ana' : k === 'jar' ? 'e.g. Baby Savings' : 'e.g. Electricity'}
           />
         )}
         {(k === 'card' || (k === 'account' && accountType === 'card')) && (
@@ -437,7 +441,7 @@ export default function NewScreen() {
         {k === 'transfer' && acct && <Pick label="JAR it comes from" items={partChips} value={jar} set={setJar} />}
         {k === 'allocate' && <AccountDropdown label="Account" items={accts} value={acct} onChange={setAcct} />}
         {k === 'allocate' && acct && <Pick label="From JAR" items={partChips} value={jar} set={setJar} />}
-        {k === 'allocate' && acct && <Pick label="To JAR" items={jarChoices} value={toJar} set={setToJar} />}
+        {k === 'allocate' && acct && <Pick label="To JAR" items={movableJarChoices} value={toJar} set={setToJar} />}
 
         {k === 'income' && (
           <>
@@ -445,7 +449,7 @@ export default function NewScreen() {
             {js.filter((j) => j.id !== UNALLOC).map((j) => (
               <Field
                 key={j.id}
-                label={j.name}
+                label={j.is_debt === 1 ? `${j.name} · Debt` : j.name}
                 value={alloc[j.id] ?? ''}
                 keyboardType="decimal-pad"
                 placeholder="0.00"

@@ -1,31 +1,37 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { accountPortions, jars, transactionsForJar, UNALLOC } from '../../src/db';
+import { accountPortions, debtPeople, jars, transactionsForJar, UNALLOC } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { thisMonth } from '../../src/money';
+import { fmt, thisMonth } from '../../src/money';
 import { Card, Empty, MonthBar, Money, QuickAction, Row, Screen, Txt, TxRow, useC } from '../../src/ui';
 
 export default function Jars() {
   const [month, setMonth] = useState(thisMonth());
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const js = useQuery(() => jars(month), [month]);
+  const people = useQuery(() => debtPeople(month), [month]);
   const c = useC();
+  const personById = new Map(people.map((person) => [person.id, person]));
   const expandedIds = Object.keys(expanded).filter((id) => expanded[id] && js.some((j) => j.id === id));
   const expandedKey = expandedIds.join('|');
   const accountPortionsByJar = useQuery(
     () => Object.fromEntries(expandedIds.map((id) => [id, accountPortions(id)])),
     [expandedKey],
   );
-  const transactionIds = expandedIds.filter((id) => js.find((j) => j.id === id)?.is_budget !== 1);
+  const transactionIds = expandedIds.filter((id) => {
+    const jar = js.find((item) => item.id === id);
+    return jar?.is_budget !== 1 && jar?.is_debt !== 1;
+  });
   const transactionKey = transactionIds.join('|');
   const transactionsByJar = useQuery(
     () => Object.fromEntries(transactionIds.map((id) => [id, transactionsForJar(month, id)])),
     [month, transactionKey],
   );
-  const mine = js.filter((j) => j.id !== UNALLOC);
+  const regularJars = js.filter((j) => j.id !== UNALLOC && j.is_debt !== 1);
+  const debtJars = js.filter((j) => j.is_debt === 1).sort((a, b) => a.name.localeCompare(b.name));
   const unalloc = js.find((j) => j.id === UNALLOC);
-  const listedJars = [...mine, ...(unalloc ? [unalloc] : [])];
+  const listedJars = [...regularJars, ...debtJars, ...(unalloc ? [unalloc] : [])];
 
   return (
     <Screen>
@@ -33,16 +39,20 @@ export default function Jars() {
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
         <QuickAction label="Move" icon="↔" accessibilityLabel="Move money between JARs" onPress={() => router.push('/new/allocate')} />
         <QuickAction label="Manage" icon="⚙" accessibilityLabel="Manage JARs" onPress={() => router.push('/manage-jars')} />
+        <QuickAction label="Debts" icon="↗" accessibilityLabel="Manage debts and people" onPress={() => router.push('/debts')} />
       </View>
-      {mine.length === 0 && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
+      {regularJars.length === 0 && debtJars.length === 0 && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
       {listedJars.map((j) => {
         const fundingPercentage = j.target && j.target > 0
           ? Math.round((j.funded / j.target) * 100)
           : 0;
         const progress = Math.min(100, Math.max(0, fundingPercentage));
+        const person = personById.get(j.id);
 
         return (
-          <Card key={j.id}>
+          <View key={j.id}>
+          {j.id === debtJars[0]?.id && <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>Debt JARs</Txt>}
+          <Card>
             <Pressable
               onPress={() => setExpanded((current) => ({ ...current, [j.id]: !current[j.id] }))}
               accessibilityRole="button"
@@ -64,15 +74,36 @@ export default function Jars() {
                         }}
                       />
                     </View>
-                    <Txt bold>{j.is_budget ? `${j.name} · Budget JAR` : j.name}</Txt>
+                    <Txt bold>
+                      {j.is_budget
+                        ? `${j.name} · Budget JAR`
+                        : j.is_debt === 1
+                          ? `${j.name} · Debt`
+                          : j.name}
+                    </Txt>
                   </View>
                 }
-                right={<Money value={j.balance} />}
+                right={<Money value={j.is_debt === 1 ? Math.abs(j.balance) : j.balance} />}
               />
               {j.id !== UNALLOC && (
                 <View style={{ marginLeft: 32 }}>
-                  <Txt sub style={{ fontSize: 13 }}>{j.type === 'fixed' ? 'Fixed payment' : 'Rollover'}</Txt>
-                  {j.target != null && (
+                  <Txt sub style={{ fontSize: 13 }}>
+                    {j.is_debt === 1
+                      ? j.balance < 0
+                        ? `${j.name} owes you`
+                        : j.balance > 0
+                          ? `You owe ${j.name}`
+                          : person?.unpaid_card_charges
+                            ? 'No paid balance'
+                            : 'Settled'
+                      : j.type === 'fixed' ? 'Fixed payment' : 'Rollover'}
+                  </Txt>
+                  {j.is_debt === 1 && person && person.unpaid_card_charges > 0 && (
+                    <Txt sub style={{ fontSize: 12, marginTop: 2 }}>
+                      {`${fmt(person.unpaid_card_charges)} on card, not yet paid`}
+                    </Txt>
+                  )}
+                  {j.is_debt !== 1 && j.target != null && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
                       <View
                         accessibilityRole="progressbar"
@@ -93,6 +124,16 @@ export default function Jars() {
             {expanded[j.id] && (
               <View style={{ marginTop: 8 }}>
                 <View style={{ height: 1, backgroundColor: c.div, marginBottom: 8 }} />
+                {j.is_debt === 1 && (
+                  <Pressable
+                    onPress={() => router.push(`/debts?person=${encodeURIComponent(j.id)}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${j.name} debt history`}
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <Txt style={{ color: c.accent, fontWeight: '600' }}>View debt history and manage person</Txt>
+                  </Pressable>
+                )}
                 <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Account balances</Txt>
                 {accountPortionsByJar[j.id]?.length
                   ? accountPortionsByJar[j.id].map((part) => (
@@ -103,7 +144,9 @@ export default function Jars() {
                     />
                   ))
                   : <Txt sub style={{ fontSize: 13 }}>No account balances in this JAR.</Txt>}
-                {j.is_budget === 1 ? (
+                {j.is_debt === 1 ? (
+                  <Txt sub style={{ fontSize: 13, marginTop: 8 }}>Unpaid card charges are not included in this balance.</Txt>
+                ) : j.is_budget === 1 ? (
                   <Txt sub style={{ fontSize: 13, marginTop: 8 }}>Refer to the Budget tab for transactions.</Txt>
                 ) : (
                   <>
@@ -117,6 +160,7 @@ export default function Jars() {
               </View>
             )}
           </Card>
+          </View>
         );
       })}
     </Screen>

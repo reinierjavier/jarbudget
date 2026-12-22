@@ -18,6 +18,7 @@ export default function Root() {
       <Stack.Screen name="new/[kind]" options={{ presentation: 'modal' }} />
       <Stack.Screen name="manage-jars" options={{ title: 'Manage JARs' }} />
       <Stack.Screen name="manage-accounts" options={{ title: 'Manage accounts and cards' }} />
+      <Stack.Screen name="debts" options={{ title: 'Debts' }} />
       <Stack.Screen name="categories" options={{ title: 'Categories' }} />
       <Stack.Screen name="history" options={{ title: 'Change history' }} />
     </Stack>
