@@ -6,7 +6,7 @@ import { archiveJar, jars, restoreJar, saveJarDetails, setBudgetJar, UNALLOC } f
 import type { Jar } from '../src/db';
 import { fmt, parseMoney, thisMonth } from '../src/money';
 import { useQuery } from '../src/store';
-import { Btn, Card, Empty, MonthBar, Row, Screen, Txt, useC } from '../src/ui';
+import { Btn, Card, Empty, MonthBar, Screen, Txt, useC } from '../src/ui';
 
 const targetText = (amount: number | null) => amount == null ? '' : fmt(amount).slice(1);
 type JarDraft = { name: string; type: 'rollover' | 'fixed'; target: string };
@@ -20,8 +20,6 @@ export default function ManageJars() {
   const [month, setMonth] = useState(thisMonth());
   const items = useQuery(() => jars(month, true).filter((jar) => jar.id !== UNALLOC), [month]);
   const activeItems = items.filter((jar) => jar.is_archived !== 1);
-  const budgetJar = activeItems.find((jar) => jar.is_budget === 1);
-  const [choosingBudget, setChoosingBudget] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, JarDraft>>(() => Object.fromEntries(
     activeItems.map((jar) => [jar.id, draftFor(jar)]),
   ));
@@ -41,13 +39,11 @@ export default function ManageJars() {
     const nextItems = jars(nextMonth, true).filter((jar) => jar.id !== UNALLOC && jar.is_archived !== 1);
     setDrafts(Object.fromEntries(nextItems.map((jar) => [jar.id, draftFor(jar)])));
     setMonth(nextMonth);
-    setChoosingBudget(false);
   };
 
   const chooseBudget = (jarId: string) => {
     try {
       setBudgetJar(jarId, month);
-      setChoosingBudget(false);
     } catch (error) {
       Alert.alert('Could not change Budget JAR', error instanceof Error ? error.message : 'Something went wrong.');
     }
@@ -72,7 +68,7 @@ export default function ManageJars() {
         [jarId]: { ...draft, name: draft.name.trim(), target: targetText(amount) },
       }));
     } catch (error) {
-      Alert.alert('Could not save target', error instanceof Error ? error.message : 'Something went wrong.');
+      Alert.alert('Could not save JAR', error instanceof Error ? error.message : 'Something went wrong.');
     }
   };
 
@@ -132,41 +128,6 @@ export default function ManageJars() {
         <Empty text="No JARs yet." />
       ) : (
         <>
-          <Card style={{ padding: 12 }}>
-            <Row
-              left={
-                <View>
-                  <Txt sub style={{ fontSize: 13 }}>Budget JAR</Txt>
-                  <Txt bold>{budgetJar?.name ?? 'Choose a JAR'}</Txt>
-                </View>
-              }
-              right={
-                <Btn
-                  label={choosingBudget ? 'Cancel' : budgetJar ? 'Change' : 'Choose'}
-                  small
-                  ghost
-                  onPress={() => setChoosingBudget((value) => !value)}
-                />
-              }
-            />
-            {choosingBudget && activeItems.map((jar) => (
-              <Pressable
-                key={jar.id}
-                onPress={() => chooseBudget(jar.id)}
-                accessibilityRole="button"
-                accessibilityLabel={jar.is_budget === 1 ? `${jar.name}, current Budget JAR` : `Set ${jar.name} as Budget JAR`}
-                style={{ paddingTop: 10 }}
-              >
-                <Row
-                  left={<Txt bold>{jar.name}</Txt>}
-                  right={<Txt style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>
-                    {jar.is_budget === 1 ? 'Current' : 'Set as Budget JAR'}
-                  </Txt>}
-                />
-              </Pressable>
-            ))}
-          </Card>
-
           {activeItems.length === 0 && <Empty text="No active JARs for this month." />}
           {items.map((jar) => {
             const archived = jar.is_archived === 1;
@@ -282,7 +243,7 @@ export default function ManageJars() {
                   </View>
                 )}
                 {!archived && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
                     <Txt sub style={{ fontSize: 12 }}>Type</Txt>
                     {(['rollover', 'fixed'] as const).map((type) => {
                         const selected = (drafts[jar.id]?.type ?? draftFor(jar).type) === type;
@@ -303,13 +264,31 @@ export default function ManageJars() {
                               backgroundColor: selected ? c.accent : 'transparent',
                               borderRadius: 14,
                               paddingVertical: 4,
-                              paddingHorizontal: 10,
+                              paddingHorizontal: 7,
                             }}
                           >
                             <Text style={{ color: selected ? c.onAccent : c.text, fontSize: 12 }}>{label}</Text>
                           </Pressable>
                         );
                     })}
+                    <Pressable
+                        onPress={() => jar.is_budget !== 1 && chooseBudget(jar.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={jar.is_budget === 1 ? `${jar.name} is the Budget JAR` : `Set ${jar.name} as the Budget JAR`}
+                        accessibilityState={{ selected: jar.is_budget === 1 }}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: jar.is_budget === 1 ? c.accent : c.div,
+                          backgroundColor: jar.is_budget === 1 ? c.accent : 'transparent',
+                          borderRadius: 14,
+                          paddingVertical: 4,
+                          paddingHorizontal: 7,
+                        }}
+                    >
+                        <Text style={{ color: jar.is_budget === 1 ? c.onAccent : c.text, fontSize: 12 }}>
+                          {jar.is_budget === 1 ? 'Budget JAR' : 'Set as Budget JAR'}
+                        </Text>
+                    </Pressable>
                   </View>
                 )}
               </Card>
