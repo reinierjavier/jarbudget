@@ -10,7 +10,7 @@ export const UNALLOC = 'unallocated';
 
 db.execSync(`
 PRAGMA journal_mode = WAL;
-CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS jars (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, is_budget INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS jar_targets (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER NOT NULL, cleared INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (jar_id, effective_month));
 CREATE TABLE IF NOT EXISTS jar_archive (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY (jar_id, effective_month));
@@ -36,6 +36,7 @@ const addColumn = (table: string, column: string, type: string) => {
 addColumn('transactions', 'card_id', 'TEXT');
 addColumn('transactions', 'paid_tx_id', 'TEXT');
 addColumn('jar_targets', 'cleared', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('accounts', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
 
 export type Account = { id: string; name: string; balance: number };
 export type Jar = { id: string; name: string; type: string; is_budget: number; is_archived: number; balance: number; target: number | null; funded: number };
@@ -118,7 +119,7 @@ function assertUnpaid(id: string) {
 export const accounts = () =>
   db.getAllSync<Account>(`SELECT a.id, a.name,
     COALESCE((SELECT SUM(amount) FROM postings p WHERE p.account_id = a.id), 0) AS balance
-    FROM accounts a ORDER BY a.rowid`);
+    FROM accounts a ORDER BY a.sort_order, a.rowid`);
 
 export const jars = (month: string, includeArchived = false) =>
   db.getAllSync<Jar>(`SELECT j.id, j.name, j.type, j.is_budget,
@@ -207,11 +208,58 @@ export function createAccount(name: string, opening: number, date: string) {
   if (!name.trim()) throw new Error('Enter a name for the account.');
   inTx(() => {
     const accountId = newId();
-    db.runSync('INSERT INTO accounts (id, name) VALUES (?, ?)', [accountId, name.trim()]);
+    const sortOrder = one<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM accounts')?.next ?? 0;
+    db.runSync('INSERT INTO accounts (id, name, sort_order) VALUES (?, ?, ?)', [accountId, name.trim(), sortOrder]);
     if (opening) {
       const t = insertTx({ kind: 'opening', date, description: 'Opening balance', amount: Math.abs(opening), accountId });
       post(t, accountId, UNALLOC, opening);
     }
+  });
+}
+
+export function updateAccountNames(updates: { id: string; name: string }[]) {
+  for (const update of updates) {
+    if (!update.name.trim()) throw new Error('Enter a name for each account.');
+    if (!one<{ id: string }>('SELECT id FROM accounts WHERE id = ?', [update.id])) {
+      throw new Error('An account no longer exists.');
+    }
+  }
+  if (new Set(updates.map((update) => update.id)).size !== updates.length) {
+    throw new Error('An account was included more than once.');
+  }
+  if (updates.length === 0) return;
+  inTx(() => {
+    updates.forEach(({ id, name }) => {
+      db.runSync('UPDATE accounts SET name = ? WHERE id = ?', [name.trim(), id]);
+    });
+  });
+}
+
+export function reorderAccounts(orderedIds: string[]) {
+  const currentIds = accounts().map((account) => account.id);
+  if (
+    orderedIds.length !== currentIds.length
+    || new Set(orderedIds).size !== currentIds.length
+    || orderedIds.some((id) => !currentIds.includes(id))
+  ) {
+    throw new Error('The account order changed. Refresh and try again.');
+  }
+  if (orderedIds.every((id, index) => id === currentIds[index])) return;
+  inTx(() => {
+    orderedIds.forEach((id, sortOrder) => {
+      db.runSync('UPDATE accounts SET sort_order = ? WHERE id = ?', [sortOrder, id]);
+    });
+  });
+}
+
+export function updateCardDetails(cardId: string, name: string, dueDay: number) {
+  if (!name.trim()) throw new Error('Enter a name for the credit card.');
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error('Enter a due day from 1 to 31.');
+  if (!one<{ id: string }>('SELECT id FROM cards WHERE id = ?', [cardId])) {
+    throw new Error('This credit card no longer exists.');
+  }
+  inTx(() => {
+    db.runSync('UPDATE cards SET name = ?, due_day = ? WHERE id = ?', [name.trim(), dueDay, cardId]);
   });
 }
 

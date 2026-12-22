@@ -89,6 +89,12 @@ export default function Accounts() {
           accessibilityLabel="Add account or credit card"
           onPress={() => router.push('/new/account')}
         />
+        <QuickAction
+          label="Manage"
+          icon="⚙"
+          accessibilityLabel="Manage accounts and credit cards"
+          onPress={() => router.push('/manage-accounts')}
+        />
         <QuickAction label="Transfer" icon="↔" accessibilityLabel="Transfer between accounts" onPress={() => router.push('/new/transfer')} />
       </View>
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
