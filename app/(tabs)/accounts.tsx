@@ -36,7 +36,7 @@ function AccountRow({
       accessibilityLabel={expandable ? `${expanded ? 'Hide' : 'Show'} JAR breakdown for ${account.name}` : undefined}
       accessibilityState={expandable ? { expanded } : undefined}
     >
-      <Card style={{ padding: 8, marginBottom: 50 }}>
+      <Card style={{ padding: 8, marginBottom: 4 }}>
         <Row
           left={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
