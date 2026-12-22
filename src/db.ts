@@ -234,17 +234,23 @@ export function setBudgetJar(budgetJarId: string, month: string) {
   });
 }
 
-export function saveJarTarget(jarId: string, month: string, target: number | null) {
+export function saveJarDetails(
+  jarId: string,
+  month: string,
+  details: { name: string; type: 'rollover' | 'fixed'; target: number | null },
+) {
+  if (!details.name.trim()) throw new Error('Enter a name for the JAR.');
   if (!jars(month).some((jar) => jar.id === jarId && jar.id !== UNALLOC)) {
     throw new Error('This JAR is not active for the selected month.');
   }
-  if (target !== null && (!Number.isSafeInteger(target) || target < 0)) {
+  if (details.target !== null && (!Number.isSafeInteger(details.target) || details.target < 0)) {
     throw new Error('Enter a valid monthly target.');
   }
   inTx(() => {
+    db.runSync('UPDATE jars SET name = ?, type = ? WHERE id = ?', [details.name.trim(), details.type, jarId]);
     db.runSync(
       'INSERT OR REPLACE INTO jar_targets (jar_id, effective_month, amount, cleared) VALUES (?,?,?,?)',
-      [jarId, month, target ?? 0, target === null ? 1 : 0],
+      [jarId, month, details.target ?? 0, details.target === null ? 1 : 0],
     );
   });
 }
