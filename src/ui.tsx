@@ -270,8 +270,9 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false }: { t: Tx; maskable?: boolean; compact?: boolean }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean }) {
   const { valuesHidden } = usePrivacy();
+  const c = useC();
   const detail = [
     t.account_name,
     t.to_account_name && `→ ${t.to_account_name}`,
@@ -279,6 +280,7 @@ export function TxRow({ t, maskable = true, compact = false }: { t: Tx; maskable
     t.to_jar_name && `→ ${t.to_jar_name}`,
     t.category_name,
   ].filter(Boolean).join(' · ');
+  const subtitle = [toDisplay(t.date), detail || null].filter(Boolean).join(' · ');
   const title = t.description || KIND_LABEL[t.kind];
   const signed = t.kind === 'income' ? t.amount : t.kind === 'expense' ? -t.amount : 0;
   const run = (fn: () => void) => {
@@ -304,13 +306,24 @@ export function TxRow({ t, maskable = true, compact = false }: { t: Tx; maskable
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
     >
-      <Card style={{ padding: compact ? 8 : 14, marginBottom: compact ? 4 : 8 }}>
+      <Card style={{ padding: singleLine ? 4 : compact ? 8 : 14, marginBottom: singleLine ? 2 : compact ? 4 : 8 }}>
         <Row
           left={
-            <>
-              <Txt bold>{title}</Txt>
-              <Txt sub style={{ fontSize: 13 }}>{`${toDisplay(t.date)}${detail ? ` · ${detail}` : ''}`}</Txt>
-            </>
+            singleLine ? (
+              <Text numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
+                {dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{`${Number(t.date.slice(-2))} · `}</Text>}
+                <Text style={{ color: c.text, fontWeight: '600' }}>{title}</Text>
+                {!dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.category_name ?? 'No category'}`}</Text>}
+                {(t.account_name || t.card_name) && (
+                  <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.account_name ?? t.card_name}`}</Text>
+                )}
+              </Text>
+            ) : (
+              <>
+                <Txt bold>{title}</Txt>
+                <Txt sub style={{ fontSize: 13 }}>{subtitle}</Txt>
+              </>
+            )
           }
           right={signed !== 0
             ? <Money value={signed} sign maskable={maskable} />

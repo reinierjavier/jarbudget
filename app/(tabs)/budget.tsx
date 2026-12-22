@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { categories, jars, monthSpend, transactions } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { thisMonth } from '../../src/money';
+import { dayLabel, thisMonth } from '../../src/money';
 import { Card, Chip, Chips, Empty, MonthBar, QuickAction, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../../src/ui';
 
 function UsageValue({ value, label, color, fontSize = 13 }: { value: string; label: string; color: string; fontSize?: number }) {
@@ -23,9 +23,12 @@ export default function Budget() {
   const { formatAmount } = usePrivacy();
   const c = useC();
   const js = useQuery(() => jars(month), [month]);
-  const cats = useQuery(() => categories(month), [month]);
-  const exps = useQuery(() => transactions(month).filter((t) => t.kind === 'expense'), [month]);
   const bj = js.find((j) => j.is_budget === 1);
+  const cats = useQuery(() => categories(month, bj?.id ?? null), [month, bj?.id]);
+  const exps = useQuery(
+    () => bj ? transactions(month).filter((t) => t.kind === 'expense' && t.jar_id === bj.id) : [],
+    [month, bj?.id],
+  );
   const spent = useQuery(() => (bj ? monthSpend(month, bj.id) : 0), [month, bj?.id]);
   const usagePercent = (amount: number, target: number | null) =>
     target == null ? null : target === 0 ? (amount === 0 ? '0%' : '∞%') : `${Math.round((amount / target) * 100)}%`;
@@ -39,14 +42,23 @@ export default function Budget() {
 
   // Expenses grouped by category, largest total first. Uncategorized expenses form their own group.
   const groups = useMemo(() => {
-    const m: Record<string, Tx[]> = {};
+    const categories: Record<string, Tx[]> = {};
     exps.forEach((t) => {
-      const key = t.category_name ?? 'No category';
-      m[key] = [...(m[key] ?? []), t];
+      const name = t.category_name ?? 'No category';
+      categories[name] = [...(categories[name] ?? []), t];
     });
-    return Object.entries(m)
-      .map(([name, rows]) => ({ name, rows, total: rows.reduce((s, t) => s + t.amount, 0) }))
+    return Object.entries(categories)
+      .map(([name, rows]) => ({ name, rows, total: rows.reduce((sum, t) => sum + t.amount, 0) }))
       .sort((a, b) => b.total - a.total);
+  }, [exps]);
+
+  // The expense list arrives newest first, so grouping by date keeps that order.
+  const days = useMemo(() => {
+    const days: Record<string, Tx[]> = {};
+    exps.forEach((t) => {
+      days[t.date] = [...(days[t.date] ?? []), t];
+    });
+    return Object.entries(days);
   }, [exps]);
 
   return (
@@ -110,12 +122,17 @@ export default function Budget() {
         <Chip label="Category" active={view === 'category'} onPress={() => setView('category')} />
       </Chips>
       {exps.length === 0 && <Empty text="No expenses this month." />}
-      {view === 'date' && exps.map((t) => <TxRow key={t.id} t={t} compact />)}
+      {view === 'date' && days.map(([date, rows]) => (
+        <View key={date}>
+          <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
+          {rows.map((t) => <TxRow key={t.id} t={t} singleLine />)}
+        </View>
+      ))}
       {view === 'category' &&
         groups.map((g) => (
           <View key={g.name} style={{ marginBottom: 4 }}>
             <Row left={<Txt bold>{g.name}</Txt>} right={<Txt>{formatAmount(g.total)}</Txt>} />
-            {g.rows.map((t) => <TxRow key={t.id} t={t} compact />)}
+            {g.rows.map((t) => <TxRow key={t.id} t={t} singleLine dayOnly />)}
           </View>
         ))}
     </Screen>

@@ -42,8 +42,8 @@ export type Category = { id: string; name: string; budget: number | null; spent:
 export type Card = { id: string; name: string; due_day: number; unpaid: number };
 export type Charge = { id: string; date: string; description: string; amount: number; jar_id: string; jar_name: string };
 export type Tx = {
-  id: string; kind: string; date: string; description: string; amount: number;
-  account_name: string | null; to_account_name: string | null; jar_name: string | null; to_jar_name: string | null; category_name: string | null;
+  id: string; kind: string; date: string; description: string; amount: number; jar_id: string | null;
+  account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null; to_jar_name: string | null; category_name: string | null;
 };
 export type TxDetail = {
   id: string; kind: string; date: string; description: string; amount: number;
@@ -131,11 +131,13 @@ export const portions = (accountId: string) =>
     FROM postings p JOIN jars j ON j.id = p.jar_id
     WHERE p.account_id = ? GROUP BY p.jar_id HAVING amount <> 0 ORDER BY j.rowid`, [accountId]);
 
-export const categories = (month: string) =>
-  db.getAllSync<Category>(`SELECT c.id, c.name,
+export const categories = (month: string, jarId?: string | null) => {
+  const jarFilter = jarId === undefined ? '' : 'AND x.jar_id = ?';
+  return db.getAllSync<Category>(`SELECT c.id, c.name,
     (SELECT b.amount FROM category_budgets b WHERE b.category_id = c.id AND b.effective_month <= ? ORDER BY b.effective_month DESC LIMIT 1) AS budget,
-    COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.category_id = c.id AND x.kind = 'expense' AND x.deleted = 0 AND substr(x.date, 1, 7) = ?), 0) AS spent
-    FROM categories c ORDER BY c.name`, [month, month]);
+    COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.category_id = c.id AND x.kind = 'expense' AND x.deleted = 0 AND substr(x.date, 1, 7) = ? ${jarFilter}), 0) AS spent
+    FROM categories c ORDER BY c.name`, jarId === undefined ? [month, month] : [month, month, jarId]);
+};
 
 // Spending counts only for expenses charged to the budget JAR, on their purchase date (card or account).
 export const monthSpend = (month: string, jarId: string) =>
@@ -165,10 +167,11 @@ export function getTransaction(id: string): TxDetail | null {
 }
 
 export const transactions = (month: string) =>
-  db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount,
-    a.name AS account_name, ta.name AS to_account_name, j.name AS jar_name, tj.name AS to_jar_name, c.name AS category_name
+  db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id,
+    a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name, tj.name AS to_jar_name, c.name AS category_name
     FROM transactions t
     LEFT JOIN accounts a ON a.id = t.account_id
+    LEFT JOIN cards cr ON cr.id = t.card_id
     LEFT JOIN accounts ta ON ta.id = t.to_account_id
     LEFT JOIN jars j ON j.id = t.jar_id
     LEFT JOIN jars tj ON tj.id = t.to_jar_id
