@@ -161,13 +161,16 @@ export default function NewScreen() {
   const cardList = useQuery(() => cards());
   const js = useQuery(() => jars(month), [month]);
   const cats = useQuery(() => categories(month), [month]);
+  const categoryEditing = k === 'category' && id ? cats.find((category) => category.id === id) : undefined;
   const charges = useQuery(() => (cardParam ? unpaidCharges(cardParam) : []), [cardParam]);
 
-  const [name, setName] = useState('');
+  const [name, setName] = useState(categoryEditing?.name ?? '');
   const [dueDay, setDueDay] = useState('');
   const [accountType, setAccountType] = useState<'account' | 'card'>('account');
   const [desc, setDesc] = useState(editing?.description ?? '');
-  const [amount, setAmount] = useState(editing ? toInput(editing.amount) : '');
+  const [amount, setAmount] = useState(
+    editing ? toInput(editing.amount) : categoryEditing?.budget != null ? toInput(categoryEditing.budget) : '',
+  );
   const [date, setDate] = useState(toDisplay(editing?.date ?? today()));
   const [acct, setAcct] = useState<string | null>(editing?.account_id ?? null);
   const [card, setCard] = useState<string | null>(editing?.card_id ?? null);
@@ -219,7 +222,7 @@ export default function NewScreen() {
       } else if (k === 'jar') {
         createJar({ name, type, target: money(amount), isBudget, month });
       } else if (k === 'category') {
-        saveCategoryBudget(name, amount.trim() ? money(amount) : null, month);
+        saveCategoryBudget(name, amount.trim() ? money(amount) : null, month, id);
       } else {
         need(iso, 'Enter a valid date as MM-DD-YYYY.');
         if (k === 'pay-card') {

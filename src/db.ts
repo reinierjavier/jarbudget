@@ -220,12 +220,25 @@ export function createJar(j: { name: string; type: 'rollover' | 'fixed'; target:
 }
 
 // Sets a category's budget from `month` onward. amount null removes the budget from that month on.
-export function saveCategoryBudget(name: string, amount: number | null, month: string) {
+export function saveCategoryBudget(name: string, amount: number | null, month: string, categoryId?: string) {
   if (!name.trim()) throw new Error('Enter a category name.');
   inTx(() => {
-    const existing = one<{ id: string }>('SELECT id FROM categories WHERE name = ? COLLATE NOCASE', [name.trim()]);
-    const id = existing?.id ?? newId();
-    if (!existing) db.runSync('INSERT INTO categories (id, name) VALUES (?, ?)', [id, name.trim()]);
+    let id: string;
+    if (categoryId) {
+      const existing = one<{ id: string }>('SELECT id FROM categories WHERE id = ?', [categoryId]);
+      if (!existing) throw new Error('This category no longer exists.');
+      const duplicate = one<{ id: string }>(
+        'SELECT id FROM categories WHERE name = ? COLLATE NOCASE AND id <> ?',
+        [name.trim(), categoryId],
+      );
+      if (duplicate) throw new Error('A category with this name already exists.');
+      id = categoryId;
+      db.runSync('UPDATE categories SET name = ? WHERE id = ?', [name.trim(), categoryId]);
+    } else {
+      const existing = one<{ id: string }>('SELECT id FROM categories WHERE name = ? COLLATE NOCASE', [name.trim()]);
+      id = existing?.id ?? newId();
+      if (!existing) db.runSync('INSERT INTO categories (id, name) VALUES (?, ?)', [id, name.trim()]);
+    }
     db.runSync('INSERT OR REPLACE INTO category_budgets (category_id, effective_month, amount) VALUES (?,?,?)', [id, month, amount]);
   });
 }

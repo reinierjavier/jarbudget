@@ -16,6 +16,7 @@ export default function Root() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="new/[kind]" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="categories" options={{ title: 'Categories' }} />
       <Stack.Screen name="history" options={{ title: 'Change history' }} />
     </Stack>
   );

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { categories, jars, monthSpend, transactions } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { dayLabel, thisMonth } from '../../src/money';
-import { Card, Chip, Chips, Empty, MonthBar, QuickAction, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../../src/ui';
+import { Card, Chip, Chips, Empty, MonthBar, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../../src/ui';
 
 function UsageValue({ value, label, color, fontSize = 13 }: { value: string; label: string; color: string; fontSize?: number }) {
   return (
@@ -66,35 +66,35 @@ export default function Budget() {
       <MonthBar value={month} onChange={setMonth} />
       {!bj && <Empty text="Set a Budget JAR in JARs to track monthly spending." />}
 
-      <View style={{ flexDirection: 'row', width: '50%', marginBottom: 8 }}>
-        <QuickAction label="Category" icon="+" accessibilityLabel="Add category budget" onPress={() => router.push(`/new/category?month=${month}`)} />
-      </View>
-      {(bj || cats.length > 0) && (
+      <Pressable
+        onPress={() => router.push(`/categories?month=${month}`)}
+        accessibilityRole="button"
+        accessibilityLabel="Manage categories and budgets"
+        style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+      >
         <Card style={{ padding: 10, marginBottom: 8 }}>
-          {bj && (
-            <>
-              <Row
-                left={<Txt bold style={{ fontSize: 18 }}>Monthly Expenses</Txt>}
-                right={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Txt sub style={{ fontSize: 14, flexShrink: 1, fontVariant: ['tabular-nums'] }}>
-                      {bj.target != null
-                        ? `${formatAmount(spent)} / ${formatAmount(bj.target - spent)}`
-                        : formatAmount(spent)}
-                    </Txt>
-                    <UsageValue
-                      value={budgetJarUsage ?? 'N/A'}
-                      label={budgetJarUsage ? `Usage ${budgetJarUsage}` : 'No budget'}
-                      color={budgetJarUsage ? usageColor(spent, bj.target) : c.sub}
-                      fontSize={14}
-                    />
-                  </View>
-                }
-              />
-              <View style={{ height: 1, backgroundColor: c.div, marginVertical: 6 }} />
-            </>
-          )}
-          {cats.map((category) => {
+          <Row
+            left={<Txt bold style={{ fontSize: 18 }}>Monthly Expenses</Txt>}
+            right={bj ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Txt sub style={{ fontSize: 14, flexShrink: 1, fontVariant: ['tabular-nums'] }}>
+                  {bj.target != null
+                    ? `${formatAmount(spent)} / ${formatAmount(bj.target - spent)}`
+                    : formatAmount(spent)}
+                </Txt>
+                <UsageValue
+                  value={budgetJarUsage ?? 'N/A'}
+                  label={budgetJarUsage ? `Usage ${budgetJarUsage}` : 'No budget'}
+                  color={budgetJarUsage ? usageColor(spent, bj.target) : c.sub}
+                  fontSize={14}
+                />
+              </View>
+            ) : <Txt sub style={{ fontSize: 13 }}>Manage categories</Txt>}
+          />
+          <View style={{ height: 1, backgroundColor: c.div, marginVertical: 6 }} />
+          {cats.length === 0 ? (
+            <Txt sub style={{ fontSize: 13 }}>Tap to add a category.</Txt>
+          ) : cats.map((category) => {
             const usage = usagePercent(category.spent, category.budget);
             return (
               <View key={category.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
@@ -112,9 +112,11 @@ export default function Budget() {
               </View>
             );
           })}
+          <Txt style={{ color: c.accent, fontSize: 13, fontWeight: '600', textAlign: 'right', marginTop: 6 }}>
+            Manage categories ›
+          </Txt>
         </Card>
-      )}
-      {cats.length === 0 && <Empty text="Add a category to track spending." />}
+      </Pressable>
 
       <Txt bold style={{ marginVertical: 4 }}>Expenses</Txt>
       <Chips>
