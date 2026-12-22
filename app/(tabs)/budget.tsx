@@ -132,8 +132,11 @@ export default function Budget() {
       ))}
       {view === 'category' &&
         groups.map((g) => (
-          <View key={g.name} style={{ marginBottom: 4 }}>
-            <Row left={<Txt bold>{g.name}</Txt>} right={<Txt>{formatAmount(g.total)}</Txt>} />
+          <View key={g.name}>
+            <Row
+              left={<Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{g.name}</Txt>}
+              right={<Txt sub style={{ fontSize: 13 }}>{formatAmount(g.total)}</Txt>}
+            />
             {g.rows.map((t) => <TxRow key={t.id} t={t} singleLine dayOnly />)}
           </View>
         ))}
