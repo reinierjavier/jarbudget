@@ -165,6 +165,7 @@ export default function NewScreen() {
 
   const [name, setName] = useState('');
   const [dueDay, setDueDay] = useState('');
+  const [accountType, setAccountType] = useState<'account' | 'card'>('account');
   const [desc, setDesc] = useState(editing?.description ?? '');
   const [amount, setAmount] = useState(editing ? toInput(editing.amount) : '');
   const [date, setDate] = useState(toDisplay(editing?.date ?? today()));
@@ -211,7 +212,8 @@ export default function NewScreen() {
     try {
       const iso = parseDate(date);
       if (k === 'account') {
-        createAccount(name, money(amount), today());
+        if (accountType === 'card') createCard(name, Number(dueDay));
+        else createAccount(name, money(amount), today());
       } else if (k === 'card') {
         createCard(name, Number(dueDay));
       } else if (k === 'jar') {
@@ -269,12 +271,46 @@ export default function NewScreen() {
   );
 
   const dated = ['income', 'expense', 'transfer', 'allocate', 'pay-card'].includes(k);
-  const showAmount = !['card', 'pay-card'].includes(k);
+  const showAmount = !['card', 'pay-card'].includes(k) && !(k === 'account' && accountType === 'card');
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: id ? `Edit ${k}` : TITLES[k] ?? 'New' }} />
+      <Stack.Screen options={{ title: id ? `Edit ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
       <Card>
+        {k === 'account' && (
+          <View style={{ marginBottom: 12 }}>
+            <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Add as</Txt>
+            <View style={{ flexDirection: 'row', gap: 16 }}>
+              {(['account', 'card'] as const).map((value) => {
+                const checked = accountType === value;
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => setAccountType(value)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
+                  >
+                    <View
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 10,
+                        borderWidth: 1.5,
+                        borderColor: checked ? palette.accent : palette.div,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {checked && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette.accent }} />}
+                    </View>
+                    <Txt>{value === 'account' ? 'Account' : 'Credit Card'}</Txt>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
         {['account', 'jar', 'category', 'card'].includes(k) && (
           <Field
             label="Name"
@@ -283,7 +319,7 @@ export default function NewScreen() {
             placeholder={k === 'account' ? 'e.g. BDO' : k === 'card' ? 'e.g. BPI Visa' : k === 'jar' ? 'e.g. Baby Savings' : 'e.g. Electricity'}
           />
         )}
-        {k === 'card' && (
+        {(k === 'card' || (k === 'account' && accountType === 'card')) && (
           <Field label="Due day of the month (1–31)" value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" placeholder="15" />
         )}
         {['income', 'expense', 'transfer'].includes(k) && <Field label="Note (optional)" value={desc} onChangeText={setDesc} placeholder="e.g. Meralco bill" />}

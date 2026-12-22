@@ -36,7 +36,7 @@ function AccountRow({
       accessibilityLabel={expandable ? `${expanded ? 'Hide' : 'Show'} JAR breakdown for ${account.name}` : undefined}
       accessibilityState={expandable ? { expanded } : undefined}
     >
-      <Card style={{ padding: 8, marginBottom: 4 }}>
+      <Card style={{ padding: 8, marginBottom: 50 }}>
         <Row
           left={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -83,9 +83,15 @@ export default function Accounts() {
   return (
     <Screen>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction label="Account" icon="+" accessibilityLabel="Add account" onPress={() => router.push('/new/account')} />
+        <QuickAction
+          label="Add"
+          icon="+"
+          accessibilityLabel="Add account or credit card"
+          onPress={() => router.push('/new/account')}
+        />
         <QuickAction label="Transfer" icon="↔" accessibilityLabel="Transfer between accounts" onPress={() => router.push('/new/transfer')} />
       </View>
+      <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
       {list.length === 0 && <Empty text="No accounts yet. Add an account and its current balance." />}
       {list.map((a) => (
         <AccountRow
@@ -98,10 +104,7 @@ export default function Accounts() {
       ))}
 
       <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>
-      <View style={{ flexDirection: 'row', width: '50%', marginBottom: 8 }}>
-        <QuickAction label="Credit card" icon="+" accessibilityLabel="Add credit card" onPress={() => router.push('/new/card')} />
-      </View>
-      {cardList.length === 0 && <Empty text="No credit cards yet. Add a card to record purchases on it." />}
+      {cardList.length === 0 && <Empty text="No credit cards yet. Use Add to create one." />}
       {cardList.map((card) => (
         <Pressable
           key={card.id}

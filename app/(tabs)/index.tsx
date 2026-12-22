@@ -27,7 +27,7 @@ export default function Home() {
       {accts.length === 0 ? (
         <Empty text="No accounts yet. Add your bank, e-wallet, or cash in the Accounts tab." />
       ) : (
-        <Card>
+        <Card style={{ gap: 8 }}>
           {accts.map((a) => (
             <Row key={a.id} left={<Txt>{a.name}</Txt>} right={<Money value={a.balance} />} />
           ))}
@@ -35,7 +35,7 @@ export default function Home() {
       )}
 
       <Txt bold style={{ marginVertical: 8 }}>JARs</Txt>
-      <Card>
+      <Card style={{ gap: 8 }}>
         {js.map((j) => (
           <Row key={j.id} left={<Txt>{j.name}</Txt>} right={<Money value={j.balance} />} />
         ))}
