@@ -93,8 +93,9 @@ export default function Jars() {
               ) : (
                 <>
                   <View style={{ height: 1, backgroundColor: c.div, marginVertical: 8 }} />
+                  <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Transactions</Txt>
                   {transactionsByJar[j.id]?.length
-                    ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact />)
+                    ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact aligned monthDay />)
                     : <Txt sub style={{ fontSize: 13 }}>No transactions this month.</Txt>}
                 </>
               )}

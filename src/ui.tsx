@@ -303,7 +303,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean }) {
   const { valuesHidden } = usePrivacy();
   const c = useC();
   const detail = [
@@ -313,7 +313,8 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     t.to_jar_name && `→ ${t.to_jar_name}`,
     t.category_name,
   ].filter(Boolean).join(' · ');
-  const subtitle = [toDisplay(t.date), detail || null].filter(Boolean).join(' · ');
+  const date = monthDay ? t.date.slice(5).replace('-', '/') : toDisplay(t.date);
+  const subtitle = [date, detail || null].filter(Boolean).join(' · ');
   const title = t.description || KIND_LABEL[t.kind];
   const signed = t.kind === 'income' ? t.amount : t.kind === 'expense' ? -t.amount : 0;
   const run = (fn: () => void) => {
@@ -341,10 +342,10 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     >
       <Card
         style={{
-          borderRadius: grouped ? 0 : 14,
-          backgroundColor: grouped ? 'transparent' : undefined,
-          padding: grouped ? 4 : singleLine ? 4 : compact ? 8 : 14,
-          marginBottom: grouped ? 0 : singleLine ? 2 : compact ? 4 : 8,
+          borderRadius: grouped || aligned ? 0 : 14,
+          backgroundColor: grouped || aligned ? 'transparent' : undefined,
+          padding: aligned ? 0 : grouped ? 4 : singleLine ? 4 : compact ? 8 : 14,
+          marginBottom: aligned ? 4 : grouped ? 0 : singleLine ? 2 : compact ? 4 : 8,
         }}
       >
         <Row
