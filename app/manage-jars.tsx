@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { archiveJar, jars, restoreJar, saveJarTarget, setBudgetJar, UNALLOC } from '../src/db';
 import { parseMoney, thisMonth } from '../src/money';
 import { useQuery } from '../src/store';
-import { Btn, Card, Empty, Field, MonthBar, Row, Screen, Txt, useC } from '../src/ui';
+import { Btn, Card, Empty, MonthBar, Row, Screen, Txt, useC } from '../src/ui';
 
 export default function ManageJars() {
   const [month, setMonth] = useState(thisMonth());
@@ -179,25 +179,39 @@ export default function ManageJars() {
                     </Pressable>
                   </View>
                 ) : (
-                  <>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <View style={{ flex: 1 }}>
-                        <Txt bold>{jar.name}</Txt>
-                        <Txt sub style={{ fontSize: 13 }}>
-                          {jar.is_budget === 1 ? 'Budget JAR' : jar.type === 'fixed' ? 'Fixed payment' : 'Rollover'}
-                        </Txt>
-                      </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.text, fontSize: 16, fontWeight: '600' }}>
+                      {jar.name}
+                    </Text>
+                    <TextInput
+                      value={targets[jar.id] ?? ''}
+                      onChangeText={(value) => setTargets((current) => ({ ...current, [jar.id]: value }))}
+                      accessibilityLabel={`Monthly target for ${jar.name}`}
+                      keyboardType="decimal-pad"
+                      placeholder="Target"
+                      placeholderTextColor={c.sub}
+                      style={{
+                        width: 88,
+                        height: 36,
+                        borderRadius: 8,
+                        paddingHorizontal: 8,
+                        backgroundColor: c.bg,
+                        color: c.text,
+                        fontSize: 14,
+                        textAlign: 'right',
+                        fontVariant: ['tabular-nums'],
+                      }}
+                    />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                       <Pressable
                         onPress={() => saveTarget(jar.id)}
                         accessibilityRole="button"
                         accessibilityLabel={`Save monthly target for ${jar.name}`}
                         style={({ pressed }) => ({
-                          width: 36,
+                          width: 32,
                           height: 36,
-                          borderRadius: 18,
                           alignItems: 'center',
                           justifyContent: 'center',
-                          backgroundColor: c.bg,
                           opacity: pressed ? 0.65 : 1,
                         })}
                       >
@@ -208,28 +222,17 @@ export default function ManageJars() {
                         accessibilityRole="button"
                         accessibilityLabel={`Archive ${jar.name}`}
                         style={({ pressed }) => ({
-                          width: 36,
+                          width: 32,
                           height: 36,
-                          borderRadius: 18,
                           alignItems: 'center',
                           justifyContent: 'center',
-                          backgroundColor: c.bg,
                           opacity: pressed ? 0.65 : 1,
                         })}
                       >
                         <Ionicons name="archive-outline" size={20} color={c.sub} />
                       </Pressable>
                     </View>
-                    <View style={{ marginTop: 8 }}>
-                      <Field
-                        label="Monthly target"
-                        value={targets[jar.id] ?? ''}
-                        onChangeText={(value) => setTargets((current) => ({ ...current, [jar.id]: value }))}
-                        keyboardType="decimal-pad"
-                        placeholder="No target"
-                      />
-                    </View>
-                  </>
+                  </View>
                 )}
               </Card>
             );
