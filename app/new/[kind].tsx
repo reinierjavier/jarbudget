@@ -298,11 +298,11 @@ export default function NewScreen() {
           />
         )}
 
-        {k === 'income' && <Pick label="Received in" items={accts} value={acct} set={setAcct} />}
-        {k === 'expense' && <Pick label="Paid from" items={sourceItems} value={sourceValue} set={setSource} />}
-        {k === 'expense' && <Pick label="JAR (none goes to Unallocated)" items={jarChoices} value={jar} set={setJar} />}
+        {k === 'income' && <AccountDropdown label="Received in" items={accts} value={acct} onChange={setAcct} />}
+        {k === 'expense' && <AccountDropdown label="Paid from" items={sourceItems} value={sourceValue} onChange={setSource} />}
+        {k === 'expense' && <AccountDropdown label="JAR (none goes to Unallocated)" items={jarChoices} value={jar} onChange={setJar} />}
         {k === 'expense' && chosenJar?.is_budget === 1 && (
-          <Pick label="Category" items={cats.map((c) => ({ id: c.id, name: c.name }))} value={cat} set={setCat} />
+          <AccountDropdown label="Category" items={cats.map((c) => ({ id: c.id, name: c.name }))} value={cat} onChange={setCat} />
         )}
         {k === 'transfer' && <Pick label="From account" items={accts} value={acct} set={setAcct} />}
         {k === 'transfer' && <Pick label="To account" items={accts} value={toAcct} set={setToAcct} />}
