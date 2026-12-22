@@ -166,8 +166,15 @@ export function getTransaction(id: string): TxDetail | null {
   return { ...t, allocations };
 }
 
-export const transactions = (month: string) =>
-  db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id,
+const queryTransactions = (month: string, jarId?: string) => {
+  const jarFilter = jarId === undefined
+    ? ''
+    : `AND (
+      t.jar_id = ? OR t.to_jar_id = ?
+      OR EXISTS (SELECT 1 FROM postings p WHERE p.tx_id = t.id AND p.jar_id = ?)
+    )`;
+  const params = jarId === undefined ? [month] : [month, jarId, jarId, jarId];
+  return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id,
     a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name, tj.name AS to_jar_name, c.name AS category_name
     FROM transactions t
     LEFT JOIN accounts a ON a.id = t.account_id
@@ -176,8 +183,12 @@ export const transactions = (month: string) =>
     LEFT JOIN jars j ON j.id = t.jar_id
     LEFT JOIN jars tj ON tj.id = t.to_jar_id
     LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.deleted = 0 AND substr(t.date, 1, 7) = ?
-    ORDER BY t.date DESC, t.rowid DESC`, [month]);
+    WHERE t.deleted = 0 AND substr(t.date, 1, 7) = ? ${jarFilter}
+    ORDER BY t.date DESC, t.rowid DESC`, params);
+};
+
+export const transactions = (month: string) => queryTransactions(month);
+export const transactionsForJar = (month: string, jarId: string) => queryTransactions(month, jarId);
 
 // ---------- mutations (validated; throw Error with a user-facing message) ----------
 
