@@ -131,6 +131,11 @@ export const portions = (accountId: string) =>
     FROM postings p JOIN jars j ON j.id = p.jar_id
     WHERE p.account_id = ? GROUP BY p.jar_id HAVING amount <> 0 ORDER BY j.rowid`, [accountId]);
 
+export const accountPortions = (jarId: string) =>
+  db.getAllSync<{ account_id: string; name: string; amount: number }>(`SELECT p.account_id, a.name, SUM(p.amount) AS amount
+    FROM postings p JOIN accounts a ON a.id = p.account_id
+    WHERE p.jar_id = ? GROUP BY p.account_id HAVING amount <> 0 ORDER BY a.rowid`, [jarId]);
+
 export const categories = (month: string, jarId?: string | null) => {
   const jarFilter = jarId === undefined ? '' : 'AND x.jar_id = ?';
   return db.getAllSync<Category>(`SELECT c.id, c.name,

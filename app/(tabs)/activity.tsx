@@ -45,7 +45,7 @@ export default function Activity() {
         {FILTERS.map(([v, l]) => <Chip key={v} label={l} active={type === v} onPress={() => setType(v)} />)}
       </Chips>
       <Txt sub style={{ fontSize: 13, marginBottom: 8 }}>
-        {`In ${fmt(income)} · Expenses ${fmt(spent)} · ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}
+        {`Income ${fmt(income)} · Expenses ${fmt(spent)} · ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}
       </Txt>
       {shown.length === 0 && (
         <Empty text={list.length === 0 ? 'No activity this month. Record income or an expense to get started.' : 'Nothing matches these filters.'} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { jars, transactionsForJar, UNALLOC } from '../../src/db';
+import { accountPortions, jars, transactionsForJar, UNALLOC } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fundingStatus, thisMonth } from '../../src/money';
 import { Card, Empty, MonthBar, Money, QuickAction, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../../src/ui';
@@ -11,13 +11,17 @@ export default function Jars() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const js = useQuery(() => jars(month), [month]);
   const c = useC();
-  const expandedIds = Object.keys(expanded).filter(
-    (id) => expanded[id] && js.find((j) => j.id === id)?.is_budget !== 1,
-  );
+  const expandedIds = Object.keys(expanded).filter((id) => expanded[id] && js.some((j) => j.id === id));
   const expandedKey = expandedIds.join('|');
+  const accountPortionsByJar = useQuery(
+    () => Object.fromEntries(expandedIds.map((id) => [id, accountPortions(id)])),
+    [expandedKey],
+  );
+  const transactionIds = expandedIds.filter((id) => js.find((j) => j.id === id)?.is_budget !== 1);
+  const transactionKey = transactionIds.join('|');
   const transactionsByJar = useQuery(
-    () => Object.fromEntries(expandedIds.map((id) => [id, transactionsForJar(month, id)])),
-    [month, expandedKey],
+    () => Object.fromEntries(transactionIds.map((id) => [id, transactionsForJar(month, id)])),
+    [month, transactionKey],
   );
   const { formatAmount } = usePrivacy();
   const mine = js.filter((j) => j.id !== UNALLOC);
@@ -37,7 +41,7 @@ export default function Jars() {
           <Pressable
             onPress={() => setExpanded((current) => ({ ...current, [j.id]: !current[j.id] }))}
             accessibilityRole="button"
-            accessibilityLabel={`${j.name}, ${expanded[j.id] ? 'collapse' : 'expand'} transactions`}
+            accessibilityLabel={`${j.name}, ${expanded[j.id] ? 'collapse' : 'expand'} details`}
             accessibilityState={{ expanded: !!expanded[j.id] }}
           >
             <Row
@@ -74,11 +78,26 @@ export default function Jars() {
           {expanded[j.id] && (
             <View style={{ marginTop: 8 }}>
               <View style={{ height: 1, backgroundColor: c.div, marginBottom: 8 }} />
+              <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Account balances</Txt>
+              {accountPortionsByJar[j.id]?.length
+                ? accountPortionsByJar[j.id].map((part) => (
+                  <Row
+                    key={part.account_id}
+                    left={<Txt sub>{part.name}</Txt>}
+                    right={<Money value={part.amount} />}
+                  />
+                ))
+                : <Txt sub style={{ fontSize: 13 }}>No account balances in this JAR.</Txt>}
               {j.is_budget === 1 ? (
-                <Txt sub style={{ fontSize: 13 }}>Refer to the Budget tab for transactions.</Txt>
-              ) : transactionsByJar[j.id]?.length
-                ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact />)
-                : <Txt sub style={{ fontSize: 13 }}>No transactions this month.</Txt>}
+                <Txt sub style={{ fontSize: 13, marginTop: 8 }}>Refer to the Budget tab for transactions.</Txt>
+              ) : (
+                <>
+                  <View style={{ height: 1, backgroundColor: c.div, marginVertical: 8 }} />
+                  {transactionsByJar[j.id]?.length
+                    ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact />)
+                    : <Txt sub style={{ fontSize: 13 }}>No transactions this month.</Txt>}
+                </>
+              )}
             </View>
           )}
         </Card>
