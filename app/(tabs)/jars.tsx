@@ -28,10 +28,12 @@ export default function Jars() {
     () => Object.fromEntries(transactionIds.map((id) => [id, transactionsForJar(month, id)])),
     [month, transactionKey],
   );
-  const regularJars = js.filter((j) => j.id !== UNALLOC && j.is_debt !== 1);
+  const budgetJars = js.filter((j) => j.id !== UNALLOC && j.is_budget === 1 && j.is_debt !== 1);
+  const regularJars = js.filter((j) => j.id !== UNALLOC && j.is_budget !== 1 && j.is_debt !== 1);
   const debtJars = js.filter((j) => j.is_debt === 1).sort((a, b) => a.name.localeCompare(b.name));
   const unalloc = js.find((j) => j.id === UNALLOC);
-  const listedJars = [...regularJars, ...debtJars, ...(unalloc ? [unalloc] : [])];
+  const regularGroupJars = [...regularJars, ...(unalloc ? [unalloc] : [])];
+  const listedJars = [...budgetJars, ...regularGroupJars, ...debtJars];
 
   return (
     <Screen>
@@ -41,17 +43,24 @@ export default function Jars() {
         <QuickAction label="Manage" icon="⚙" accessibilityLabel="Manage JARs" onPress={() => router.push('/manage-jars')} />
         <QuickAction label="Debts" icon="↗" accessibilityLabel="Manage debts and people" onPress={() => router.push('/debts')} />
       </View>
-      {regularJars.length === 0 && debtJars.length === 0 && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
+      {!js.some((j) => j.id !== UNALLOC) && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
       {listedJars.map((j) => {
         const fundingPercentage = j.target && j.target > 0
           ? Math.round((j.funded / j.target) * 100)
           : 0;
         const progress = Math.min(100, Math.max(0, fundingPercentage));
         const person = personById.get(j.id);
+        const groupTitle = j.id === budgetJars[0]?.id
+          ? 'Budget JAR'
+          : j.id === regularGroupJars[0]?.id
+            ? 'Regular JARs'
+            : j.id === debtJars[0]?.id
+              ? 'Debt JARs'
+              : null;
 
         return (
           <View key={j.id}>
-          {j.id === debtJars[0]?.id && <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>Debt JARs</Txt>}
+          {groupTitle && <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>{groupTitle}</Txt>}
           <Card>
             <Pressable
               onPress={() => setExpanded((current) => ({ ...current, [j.id]: !current[j.id] }))}
