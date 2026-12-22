@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { accountPortions, jars, transactionsForJar, UNALLOC } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { fundingStatus, thisMonth } from '../../src/money';
-import { Card, Empty, MonthBar, Money, QuickAction, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../../src/ui';
+import { thisMonth } from '../../src/money';
+import { Card, Empty, MonthBar, Money, QuickAction, Row, Screen, Txt, TxRow, useC } from '../../src/ui';
 
 export default function Jars() {
   const [month, setMonth] = useState(thisMonth());
@@ -23,7 +23,6 @@ export default function Jars() {
     () => Object.fromEntries(transactionIds.map((id) => [id, transactionsForJar(month, id)])),
     [month, transactionKey],
   );
-  const { formatAmount } = usePrivacy();
   const mine = js.filter((j) => j.id !== UNALLOC);
   const unalloc = js.find((j) => j.id === UNALLOC);
   const listedJars = [...mine, ...(unalloc ? [unalloc] : [])];
@@ -36,7 +35,13 @@ export default function Jars() {
         <QuickAction label="Move" icon="↔" accessibilityLabel="Move money between JARs" onPress={() => router.push('/new/allocate')} />
       </View>
       {mine.length === 0 && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
-      {listedJars.map((j) => (
+      {listedJars.map((j) => {
+        const fundingPercentage = j.target && j.target > 0
+          ? Math.round((j.funded / j.target) * 100)
+          : 0;
+        const progress = Math.min(100, Math.max(0, fundingPercentage));
+
+        return (
         <Card key={j.id}>
           <Pressable
             onPress={() => setExpanded((current) => ({ ...current, [j.id]: !current[j.id] }))}
@@ -68,9 +73,19 @@ export default function Jars() {
               <View style={{ marginLeft: 32 }}>
                 <Txt sub style={{ fontSize: 13 }}>{j.type === 'fixed' ? 'Fixed payment' : 'Rollover'}</Txt>
                 {j.target != null && (
-                  <Txt sub style={{ fontSize: 13, marginTop: 4 }}>
-                    {`${fundingStatus(j.funded, j.target)} · ${formatAmount(j.funded)} of ${formatAmount(j.target)} this month`}
-                  </Txt>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                    <View
+                      accessibilityRole="progressbar"
+                      accessibilityLabel={`${fundingPercentage}% funded`}
+                      accessibilityValue={{ min: 0, max: 100, now: progress }}
+                      style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.div, overflow: 'hidden' }}
+                    >
+                      <View style={{ width: `${progress}%`, height: '100%', backgroundColor: c.accent }} />
+                    </View>
+                    <Txt sub style={{ fontSize: 13, minWidth: 38, textAlign: 'right' }}>
+                      {`${fundingPercentage}%`}
+                    </Txt>
+                  </View>
                 )}
               </View>
             )}
@@ -102,7 +117,8 @@ export default function Jars() {
             </View>
           )}
         </Card>
-      ))}
+        );
+      })}
     </Screen>
   );
 }

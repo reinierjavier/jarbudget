@@ -123,7 +123,8 @@ export const jars = (month: string) =>
     COALESCE((SELECT SUM(amount) FROM postings p WHERE p.jar_id = j.id), 0) AS balance,
     (SELECT t.amount FROM jar_targets t WHERE t.jar_id = j.id AND t.effective_month <= ? ORDER BY t.effective_month DESC LIMIT 1) AS target,
     COALESCE((SELECT SUM(p.amount) FROM postings p JOIN transactions x ON x.id = p.tx_id
-      WHERE p.jar_id = j.id AND x.kind = 'income' AND substr(x.date, 1, 7) = ?), 0) AS funded
+      WHERE p.jar_id = j.id AND (x.kind = 'income' OR (x.kind = 'allocation' AND x.to_jar_id = j.id))
+        AND substr(x.date, 1, 7) = ?), 0) AS funded
     FROM jars j ORDER BY j.rowid`, [month, month]);
 
 export const portions = (accountId: string) =>
