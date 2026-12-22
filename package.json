@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@react-native-community/datetimepicker": "9.2.1",
     "expo": "^58.1.3",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.0",

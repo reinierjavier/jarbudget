@@ -7,8 +7,16 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "ios": { "bundleIdentifier": "com.example.householdjar", "supportsTablet": false },
-    "android": { "package": "com.example.householdjar" },
-    "plugins": ["expo-router"]
+    "ios": {
+      "bundleIdentifier": "com.example.householdjar",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.example.householdjar"
+    },
+    "plugins": [
+      "expo-router",
+      "@react-native-community/datetimepicker"
+    ]
   }
 }

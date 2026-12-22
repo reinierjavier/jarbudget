@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
   accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
   createJar, getTransaction, jars, payCard, portions, saveCategoryBudget, unpaidCharges, updateExpense, updateIncome, UNALLOC,
 } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { fmt, maskDate, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
+import { fmt, isoOf, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
 import { Btn, Card, Chip, Chips, Field, Screen, Txt, useC } from '../../src/ui';
 
 const TITLES: Record<string, string> = {
@@ -172,6 +173,8 @@ export default function NewScreen() {
     editing ? toInput(editing.amount) : categoryEditing?.budget != null ? toInput(categoryEditing.budget) : '',
   );
   const [date, setDate] = useState(toDisplay(editing?.date ?? today()));
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [dateDraft, setDateDraft] = useState(new Date());
   const [acct, setAcct] = useState<string | null>(editing?.account_id ?? null);
   const [card, setCard] = useState<string | null>(editing?.card_id ?? null);
   const [toAcct, setToAcct] = useState<string | null>(null);
@@ -274,6 +277,22 @@ export default function NewScreen() {
   );
 
   const dated = ['income', 'expense', 'transfer', 'allocate', 'pay-card'].includes(k);
+  const pickerValue = useMemo(() => {
+    const iso = parseDate(date) ?? today();
+    return new Date(`${iso}T00:00:00`);
+  }, [date]);
+  const openDatePicker = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: pickerValue,
+        mode: 'date',
+        onValueChange: (_event, selectedDate) => setDate(toDisplay(isoOf(selectedDate))),
+      });
+    } else {
+      setDateDraft(pickerValue);
+      setDatePickerOpen(true);
+    }
+  };
   const showAmount = !['card', 'pay-card'].includes(k) && !(k === 'account' && accountType === 'card');
 
   return (
@@ -326,7 +345,77 @@ export default function NewScreen() {
           <Field label="Due day of the month (1–31)" value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" placeholder="15" />
         )}
         {['income', 'expense', 'transfer'].includes(k) && <Field label="Note (optional)" value={desc} onChangeText={setDesc} placeholder="e.g. Meralco bill" />}
-        {dated && <Field label="Date" value={date} onChangeText={(v) => setDate(maskDate(v))} keyboardType="number-pad" placeholder="MM-DD-YYYY" />}
+        {dated && (
+          <View style={{ marginBottom: 12 }}>
+            <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Date</Txt>
+            <Pressable
+              onPress={openDatePicker}
+              accessibilityRole="button"
+              accessibilityLabel={`Date: ${date}`}
+              accessibilityHint="Opens date picker"
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: palette.bg,
+                borderRadius: 10,
+                padding: 12,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Txt>{date}</Txt>
+              <Txt sub>Change</Txt>
+            </Pressable>
+            {Platform.OS !== 'android' && (
+              <Modal
+                visible={datePickerOpen}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setDatePickerOpen(false)}
+              >
+                <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' }}>
+                  <Pressable
+                    onPress={() => setDatePickerOpen(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close date picker"
+                    style={{ flex: 1 }}
+                  />
+                  <View style={{
+                    backgroundColor: palette.surface,
+                    padding: 16,
+                    paddingBottom: 24,
+                    borderTopLeftRadius: 20,
+                    borderTopRightRadius: 20,
+                  }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Pressable onPress={() => setDatePickerOpen(false)} accessibilityRole="button">
+                        <Txt sub>Cancel</Txt>
+                      </Pressable>
+                      <Txt bold>Select date</Txt>
+                      <Pressable
+                        onPress={() => {
+                          setDate(toDisplay(isoOf(dateDraft)));
+                          setDatePickerOpen(false);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Confirm date"
+                      >
+                        <Txt style={{ color: palette.accent, fontWeight: '600' }}>Done</Txt>
+                      </Pressable>
+                    </View>
+                    <DateTimePicker
+                      value={dateDraft}
+                      mode="date"
+                      display="spinner"
+                      textColor={palette.text}
+                      onValueChange={(_event, selectedDate) => setDateDraft(selectedDate)}
+                    />
+                  </View>
+                </View>
+              </Modal>
+            )}
+          </View>
+        )}
         {showAmount && (
           <Field
             label={k === 'account' ? 'Current balance (optional)' : k === 'jar' || k === 'category' ? 'Monthly budget or target (optional)' : 'Amount'}
