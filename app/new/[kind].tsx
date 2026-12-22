@@ -304,8 +304,8 @@ export default function NewScreen() {
         {k === 'expense' && chosenJar?.is_budget === 1 && (
           <AccountDropdown label="Category" items={cats.map((c) => ({ id: c.id, name: c.name }))} value={cat} onChange={setCat} />
         )}
-        {k === 'transfer' && <Pick label="From account" items={accts} value={acct} set={setAcct} />}
-        {k === 'transfer' && <Pick label="To account" items={accts} value={toAcct} set={setToAcct} />}
+        {k === 'transfer' && <AccountDropdown label="From account" items={accts} value={acct} onChange={setAcct} />}
+        {k === 'transfer' && <AccountDropdown label="To account" items={accts} value={toAcct} onChange={setToAcct} />}
         {k === 'transfer' && acct && <Pick label="JAR it comes from" items={partChips} value={jar} set={setJar} />}
         {k === 'allocate' && <AccountDropdown label="Account" items={accts} value={acct} onChange={setAcct} />}
         {k === 'allocate' && acct && <Pick label="From JAR" items={partChips} value={jar} set={setJar} />}
