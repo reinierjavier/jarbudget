@@ -12,7 +12,7 @@ const TABS: [string, string][] = [
 
 function TabIcon({ name, color }: { name: string; color: ColorValue }) {
   if (name === 'index') {
-    return <Text style={{ color, fontSize: 19, lineHeight: 22 }}>⌂</Text>;
+    return <Text style={{ color, fontSize: 24, lineHeight: 26 }}>⌂</Text>;
   }
   if (name === 'accounts') {
     return (
