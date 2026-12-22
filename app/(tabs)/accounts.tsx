@@ -83,22 +83,16 @@ export default function Accounts() {
   return (
     <Screen>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction
-          label="Add"
-          icon="+"
-          accessibilityLabel="Add account or credit card"
-          onPress={() => router.push('/new/account')}
-        />
+        <QuickAction label="Transfer" icon="↔" accessibilityLabel="Transfer between accounts" onPress={() => router.push('/new/transfer')} />
         <QuickAction
           label="Manage"
           icon="⚙"
           accessibilityLabel="Manage accounts and credit cards"
           onPress={() => router.push('/manage-accounts')}
         />
-        <QuickAction label="Transfer" icon="↔" accessibilityLabel="Transfer between accounts" onPress={() => router.push('/new/transfer')} />
       </View>
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
-      {list.length === 0 && <Empty text="No accounts yet. Add an account and its current balance." />}
+      {list.length === 0 && <Empty text="No accounts yet. Add one from Manage." />}
       {list.map((a) => (
         <AccountRow
           key={a.id}
@@ -110,7 +104,7 @@ export default function Accounts() {
       ))}
 
       <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>
-      {cardList.length === 0 && <Empty text="No credit cards yet. Use Add to create one." />}
+      {cardList.length === 0 && <Empty text="No credit cards yet. Add one from Manage." />}
       {cardList.map((card) => (
         <Pressable
           key={card.id}

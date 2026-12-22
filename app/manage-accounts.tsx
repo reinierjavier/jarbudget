@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, PanResponder, TextInput, View } from 'react-native';
+import { Alert, PanResponder, Pressable, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { usePreventRemove } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { accounts, cards, reorderAccounts, reorderCards, updateAccountNames, updateCardDetails } from '../src/db';
 import type { Account, Card } from '../src/db';
 import { useQuery } from '../src/store';
@@ -219,6 +219,7 @@ export default function ManageAccounts() {
   const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
   const previewOrderRef = useRef<string[] | null>(null);
   const previewCardOrderRef = useRef<string[] | null>(null);
+  const c = useC();
   const accountById = new Map(accountList.map((account) => [account.id, account]));
   const cardById = new Map(cardList.map((card) => [card.id, card]));
   const displayedAccounts = previewOrder
@@ -405,7 +406,30 @@ export default function ManageAccounts() {
 
   return (
     <Screen>
-      <Txt bold style={{ marginTop: 2, marginBottom: 6 }}>Accounts</Txt>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2, marginBottom: 6 }}>
+        <Txt bold>Accounts</Txt>
+        <Pressable
+          onPress={() => router.push('/new/account')}
+          accessibilityRole="button"
+          accessibilityLabel="Add account"
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 5,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            minHeight: 36,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: c.div,
+            backgroundColor: c.surface,
+            opacity: pressed ? 0.65 : 1,
+          })}
+        >
+          <Ionicons name="add-outline" size={16} color={c.accent} />
+          <Txt style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>Add account</Txt>
+        </Pressable>
+      </View>
       {accountList.length === 0 ? (
         <Empty text="No accounts yet." />
       ) : (
@@ -430,7 +454,30 @@ export default function ManageAccounts() {
         </>
       )}
 
-      <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>Credit cards</Txt>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
+        <Txt bold>Credit cards</Txt>
+        <Pressable
+          onPress={() => router.push('/new/card')}
+          accessibilityRole="button"
+          accessibilityLabel="Add credit card"
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 5,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            minHeight: 36,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: c.div,
+            backgroundColor: c.surface,
+            opacity: pressed ? 0.65 : 1,
+          })}
+        >
+          <Ionicons name="add-outline" size={16} color={c.accent} />
+          <Txt style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>Add credit card</Txt>
+        </Pressable>
+      </View>
       {cardList.length === 0 ? (
         <Empty text="No credit cards yet." />
       ) : (
