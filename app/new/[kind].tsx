@@ -3,8 +3,9 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
-  accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard, createDebtPerson,
-  createJar, getTransaction, jars, payCard, portions, saveCategoryBudget, unpaidCharges, updateExpense, updateIncome, UNALLOC,
+  accounts, addAllocation, addDebtPayment, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
+  createDebtPerson, createJar, debtPeople, getTransaction, jars, payCard, portions, saveCategoryBudget, unpaidCharges,
+  updateExpense, updateIncome, UNALLOC,
 } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, isoOf, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
@@ -12,7 +13,8 @@ import { Btn, Card, Chip, Chips, Field, Screen, Txt, useC } from '../../src/ui';
 
 const TITLES: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Move money',
-  account: 'New account', debt: 'Add person', jar: 'New JAR', category: 'Category budget', card: 'New credit card', 'pay-card': 'Pay card',
+  account: 'New account', debt: 'Add person', 'debt-payment': 'Debt payment', jar: 'New JAR',
+  category: 'Category budget', card: 'New credit card', 'pay-card': 'Pay card',
 };
 
 // Strict parse for saving: blank means zero, anything else must be a valid amount.
@@ -152,8 +154,8 @@ function ChargeCheckbox({
 }
 
 export default function NewScreen() {
-  const { kind = 'expense', month = thisMonth(), id, card: cardParam } =
-    useLocalSearchParams<{ kind: string; month?: string; id?: string; card?: string }>();
+  const { kind = 'expense', month = thisMonth(), id, card: cardParam, person: personParam } =
+    useLocalSearchParams<{ kind: string; month?: string; id?: string; card?: string; person?: string }>();
   const k = String(kind);
   const palette = useC();
   const editing = useMemo(() => (id ? getTransaction(id) : null), [id]);
@@ -161,6 +163,7 @@ export default function NewScreen() {
   const accts = useQuery(() => accounts());
   const cardList = useQuery(() => cards());
   const js = useQuery(() => jars(month), [month]);
+  const allDebtPeople = useQuery(() => debtPeople(month, true), [month]);
   const cats = useQuery(() => categories(month), [month]);
   const categoryEditing = k === 'category' && id ? cats.find((category) => category.id === id) : undefined;
   const charges = useQuery(() => (cardParam ? unpaidCharges(cardParam) : []), [cardParam]);
@@ -177,6 +180,9 @@ export default function NewScreen() {
   const [dateDraft, setDateDraft] = useState(new Date());
   const [acct, setAcct] = useState<string | null>(editing?.account_id ?? null);
   const [card, setCard] = useState<string | null>(editing?.card_id ?? null);
+  const [debtJarId, setDebtJarId] = useState<string | null>(editing?.debt_jar_id ?? (k === 'debt-payment' ? personParam ?? null : null));
+  const [paidByPerson, setPaidByPerson] = useState(editing?.paid_by_person === 1);
+  const [debtDirection, setDebtDirection] = useState<'sent' | 'received'>('sent');
   const [toAcct, setToAcct] = useState<string | null>(null);
   const [jar, setJar] = useState<string | null>(editing?.jar_id ?? null);
   const [toJar, setToJar] = useState<string | null>(null);
@@ -192,7 +198,12 @@ export default function NewScreen() {
   const parts = useQuery(() => (acct ? portions(acct) : []), [acct]);
   const partChips = parts.filter((part) => part.is_debt !== 1)
     .map((p) => ({ id: p.jar_id, name: `${p.name} ${fmt(p.amount)}` }));
-  const jarChoices = js.map((j) => ({ id: j.id, name: j.is_debt === 1 ? `Debt · ${j.name}` : j.name }));
+  const jarChoices = js
+    .filter((j) => j.is_debt !== 1 || j.id === editing?.jar_id)
+    .map((j) => ({ id: j.id, name: j.name }));
+  const incomeJarChoices = js.filter((j) => j.id !== UNALLOC && (
+    j.is_debt !== 1 || editing?.allocations.some((allocation) => allocation.jar_id === j.id)
+  ));
   const movableJarChoices = js.filter((j) => j.is_debt !== 1).map((j) => ({ id: j.id, name: j.name }));
   const chosenJar = js.find((j) => j.id === jar);
   const allocated = Object.values(alloc).reduce((s, v) => s + live(v), 0);
@@ -200,7 +211,7 @@ export default function NewScreen() {
   const selectedTotal = selected.reduce((s, c) => s + c.amount, 0);
   const allChargesSelected = charges.length > 0 && selected.length === charges.length;
 
-  // An expense is paid from either an account or a credit card, never both.
+  // Household-paid expenses use one account or card; person-paid expenses use neither.
   const sourceItems = [
     ...accts.map((a) => ({ id: `a:${a.id}`, name: a.name })),
     ...cardList.map((c) => ({ id: `c:${c.id}`, name: `${c.name} (card)` })),
@@ -215,6 +226,12 @@ export default function NewScreen() {
       setCard(null);
     }
   };
+  const debtPersonChoices = allDebtPeople
+    .filter((person) => person.is_archived !== 1 || person.id === editing?.debt_jar_id)
+    .map((person) => ({ id: person.id, name: person.name }));
+  const activeDebtPersonChoices = allDebtPeople
+    .filter((person) => person.is_archived !== 1)
+    .map((person) => ({ id: person.id, name: person.name }));
 
   const save = () => {
     try {
@@ -235,23 +252,32 @@ export default function NewScreen() {
         if (k === 'pay-card') {
           need(acct, 'Choose the account to pay from.');
           payCard({ date: iso!, accountId: acct!, cardId: cardParam!, chargeIds: selected.map((c) => c.id) });
+        } else if (k === 'debt-payment') {
+          need(debtJarId, 'Choose the person this payment is for.');
+          need(acct, debtDirection === 'sent' ? 'Choose the account to pay from.' : 'Choose the account that received the payment.');
+          addDebtPayment({
+            date: iso!, accountId: acct!, debtJarId: debtJarId!, amount: money(amount), direction: debtDirection,
+          });
         } else if (k === 'income') {
           need(acct, 'Choose the account that received the money.');
           const input = {
             date: iso!, description: desc, accountId: acct!, amount: money(amount),
-            allocations: js.filter((j) => j.id !== UNALLOC)
+            allocations: incomeJarChoices
               .map((j) => ({ jarId: j.id, amount: money(alloc[j.id] ?? '') }))
               .filter((a) => a.amount > 0),
           };
           if (id) updateIncome(id, input);
           else addIncome(input);
         } else if (k === 'expense') {
-          need(acct || card, 'Choose an account or a credit card.');
+          if (!paidByPerson) need(acct || card, 'Choose an account or a credit card.');
+          need(!paidByPerson || debtJarId, 'Choose the person who paid for this expense.');
           const input = {
             date: iso!, description: desc, amount: money(amount),
-            accountId: acct, cardId: acct ? null : card,
+            accountId: paidByPerson ? null : acct, cardId: paidByPerson || acct ? null : card,
             jarId: jar ?? UNALLOC,
             categoryId: chosenJar?.is_budget === 1 ? cat : null,
+            debtJarId,
+            paidByPerson,
           };
           if (id) updateExpense(id, input);
           else addExpense(input);
@@ -280,7 +306,7 @@ export default function NewScreen() {
     </>
   );
 
-  const dated = ['income', 'expense', 'transfer', 'allocate', 'pay-card'].includes(k);
+  const dated = ['income', 'expense', 'transfer', 'allocate', 'pay-card', 'debt-payment'].includes(k);
   const pickerValue = useMemo(() => {
     const iso = parseDate(date) ?? today();
     return new Date(`${iso}T00:00:00`);
@@ -431,10 +457,65 @@ export default function NewScreen() {
         )}
 
         {k === 'income' && <AccountDropdown label="Received in" items={accts} value={acct} onChange={setAcct} />}
-        {k === 'expense' && <AccountDropdown label="Paid from" items={sourceItems} value={sourceValue} onChange={setSource} />}
-        {k === 'expense' && <AccountDropdown label="JAR (none goes to Unallocated)" items={jarChoices} value={jar} onChange={setJar} />}
+        {k === 'expense' && (
+          <>
+            {chosenJar?.is_debt !== 1 && (
+              <>
+                <Pick
+                  label="Debt person (optional)"
+                  items={[{ id: '', name: 'None' }, ...debtPersonChoices]}
+                  value={debtJarId ?? ''}
+                  set={(value) => {
+                    setDebtJarId(value || null);
+                    if (!value) setPaidByPerson(false);
+                  }}
+                />
+                {debtJarId && (
+                  <>
+                    <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Who paid for this expense?</Txt>
+                    <Chips>
+                      <Chip label="Me / household" active={!paidByPerson} onPress={() => setPaidByPerson(false)} />
+                      <Chip
+                        label={`${debtPersonChoices.find((person) => person.id === debtJarId)?.name ?? 'Person'} paid`}
+                        active={paidByPerson}
+                        onPress={() => {
+                          setPaidByPerson(true);
+                          setAcct(null);
+                          setCard(null);
+                        }}
+                      />
+                    </Chips>
+                    {paidByPerson && (
+                      <Txt sub style={{ fontSize: 12, marginBottom: 8 }}>
+                        This records the expense and increases what you owe them; your account balance is unchanged.
+                      </Txt>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {!paidByPerson && <AccountDropdown label="Paid from" items={sourceItems} value={sourceValue} onChange={setSource} />}
+          </>
+        )}
+        {k === 'expense' && <AccountDropdown label="Expense JAR" items={jarChoices} value={jar} onChange={setJar} />}
         {k === 'expense' && chosenJar?.is_budget === 1 && (
           <AccountDropdown label="Category" items={cats.map((c) => ({ id: c.id, name: c.name }))} value={cat} onChange={setCat} />
+        )}
+        {k === 'debt-payment' && (
+          <>
+            <Pick label="Person" items={activeDebtPersonChoices} value={debtJarId} set={setDebtJarId} />
+            <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Who paid?</Txt>
+            <Chips>
+              <Chip label="I paid them" active={debtDirection === 'sent'} onPress={() => setDebtDirection('sent')} />
+              <Chip label="They paid me" active={debtDirection === 'received'} onPress={() => setDebtDirection('received')} />
+            </Chips>
+            <AccountDropdown
+              label={debtDirection === 'sent' ? 'Paid from account' : 'Received in account'}
+              items={accts}
+              value={acct}
+              onChange={setAcct}
+            />
+          </>
         )}
         {k === 'transfer' && <AccountDropdown label="From account" items={accts} value={acct} onChange={setAcct} />}
         {k === 'transfer' && <AccountDropdown label="To account" items={accts} value={toAcct} onChange={setToAcct} />}
@@ -446,7 +527,7 @@ export default function NewScreen() {
         {k === 'income' && (
           <>
             <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Allocate to JARs (optional)</Txt>
-            {js.filter((j) => j.id !== UNALLOC).map((j) => (
+            {incomeJarChoices.map((j) => (
               <Field
                 key={j.id}
                 label={j.is_debt === 1 ? `${j.name} · Debt` : j.name}

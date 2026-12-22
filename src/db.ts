@@ -1,8 +1,9 @@
 import * as SQLite from 'expo-sqlite';
 import { notify } from './store';
+import { thisMonth } from './money';
 
-// Ledger model: every money movement is a transaction plus one or more postings.
-// A posting moves an amount inside one account and one JAR. Balances are sums of postings.
+// Cash movements are transactions with account postings; Debt JAR-only changes use debt_postings.
+// Keeping non-cash debt changes separate prevents expenses paid by another person from changing cash balances.
 // Unallocated Funds is the JAR with id UNALLOC.
 // Credit card purchases have no postings until the card is paid. Paid charges point to their card payment.
 export const db = SQLite.openDatabaseSync('household.db');
@@ -64,6 +65,26 @@ const migrations: { version: number; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 3,
+    up: () => {
+      if (!hasColumn('transactions', 'debt_jar_id')) {
+        db.execSync('ALTER TABLE transactions ADD COLUMN debt_jar_id TEXT');
+      }
+      if (!hasColumn('transactions', 'paid_by_person')) {
+        db.execSync('ALTER TABLE transactions ADD COLUMN paid_by_person INTEGER NOT NULL DEFAULT 0');
+      }
+      db.execSync(`
+        CREATE TABLE IF NOT EXISTS debt_postings (
+          tx_id TEXT NOT NULL,
+          jar_id TEXT NOT NULL,
+          amount INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS debt_postings_jar ON debt_postings (jar_id);
+        CREATE INDEX IF NOT EXISTS debt_postings_tx ON debt_postings (tx_id);
+      `);
+    },
+  },
 ];
 
 const appliedVersion = db.getFirstSync<{ version: number | null }>(
@@ -87,7 +108,7 @@ export type Jar = { id: string; name: string; type: string; is_budget: number; i
 export type Part = { jar_id: string; name: string; amount: number; is_debt: number };
 export type Category = { id: string; name: string; budget: number | null; spent: number };
 export type Card = { id: string; name: string; due_day: number; unpaid: number };
-export type Charge = { id: string; date: string; description: string; amount: number; jar_id: string; jar_name: string };
+export type Charge = { id: string; date: string; description: string; amount: number; jar_id: string; jar_name: string; debt_jar_id: string | null };
 export type DebtPerson = { id: string; name: string; balance: number; unpaid_card_charges: number; is_archived: number };
 export type DebtTotals = { owed_to_you: number; you_owe: number };
 export type DebtHistoryEntry = {
@@ -104,16 +125,18 @@ export type DebtHistoryEntry = {
 };
 export type Tx = {
   id: string; kind: string; date: string; description: string; amount: number; jar_id: string | null;
-  account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null; to_jar_name: string | null; category_name: string | null;
+  account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null; to_jar_name: string | null;
+  category_name: string | null; debt_person_name: string | null;
 };
 export type TxDetail = {
   id: string; kind: string; date: string; description: string; amount: number;
   account_id: string | null; card_id: string | null; jar_id: string | null; category_id: string | null;
+  debt_jar_id: string | null; paid_by_person: number;
   allocations: { jar_id: string; amount: number }[];
 };
 export type ExpenseInput = {
   date: string; description: string; amount: number; jarId: string; categoryId: string | null;
-  accountId: string | null; cardId: string | null;
+  accountId: string | null; cardId: string | null; debtJarId?: string | null; paidByPerson?: boolean;
 };
 export type IncomeInput = {
   date: string; description: string; accountId: string; amount: number; allocations: { jarId: string; amount: number }[];
@@ -149,12 +172,18 @@ function inTx(fn: () => void) {
 function insertTx(t: {
   kind: string; date: string; description?: string; amount: number;
   accountId?: string | null; toAccountId?: string | null; jarId?: string | null; toJarId?: string | null;
-  categoryId?: string | null; cardId?: string | null;
+  categoryId?: string | null; cardId?: string | null; debtJarId?: string | null; paidByPerson?: boolean;
 }) {
   const id = newId();
   db.runSync(
-    'INSERT INTO transactions (id, kind, date, description, amount, account_id, to_account_id, jar_id, to_jar_id, category_id, card_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-    [id, t.kind, t.date, t.description ?? '', t.amount, t.accountId ?? null, t.toAccountId ?? null, t.jarId ?? null, t.toJarId ?? null, t.categoryId ?? null, t.cardId ?? null],
+    `INSERT INTO transactions
+      (id, kind, date, description, amount, account_id, to_account_id, jar_id, to_jar_id, category_id, card_id, debt_jar_id, paid_by_person)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [
+      id, t.kind, t.date, t.description ?? '', t.amount, t.accountId ?? null, t.toAccountId ?? null,
+      t.jarId ?? null, t.toJarId ?? null, t.categoryId ?? null, t.cardId ?? null, t.debtJarId ?? null,
+      t.paidByPerson ? 1 : 0,
+    ],
   );
   return id;
 }
@@ -163,10 +192,32 @@ function post(txId: string, accountId: string, jarId: string, amount: number) {
   if (amount !== 0) db.runSync('INSERT INTO postings (tx_id, account_id, jar_id, amount) VALUES (?,?,?,?)', [txId, accountId, jarId, amount]);
 }
 
+function postDebt(txId: string, jarId: string, amount: number) {
+  if (amount !== 0) db.runSync('INSERT INTO debt_postings (tx_id, jar_id, amount) VALUES (?,?,?)', [txId, jarId, amount]);
+}
+
 // A paid card charge is locked until its card payment is deleted.
 function assertUnpaid(id: string) {
   const row = one<{ paid: string | null }>('SELECT paid_tx_id AS paid FROM transactions WHERE id = ?', [id]);
   if (row?.paid) throw new Error('This charge is already paid. Delete the card payment to change it.');
+}
+
+function assertDebtTransactionEditable(id: string) {
+  const debtJars = db.getAllSync<{ id: string }>(`SELECT DISTINCT j.id
+    FROM jars j
+    WHERE j.is_debt = 1 AND (
+      EXISTS (SELECT 1 FROM transactions t WHERE t.id = ? AND (t.jar_id = j.id OR t.debt_jar_id = j.id))
+      OR EXISTS (SELECT 1 FROM postings p WHERE p.tx_id = ? AND p.jar_id = j.id)
+      OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = ? AND dp.jar_id = j.id)
+    )`, [id, id, id]);
+  for (const jar of debtJars) {
+    const archived = one<{ archived: number }>(
+      `SELECT archived FROM jar_archive
+       WHERE jar_id = ? AND effective_month <= ? ORDER BY effective_month DESC LIMIT 1`,
+      [jar.id, thisMonth()],
+    )?.archived ?? 0;
+    if (archived === 1) throw new Error('Restore this person before editing or deleting their transactions.');
+  }
 }
 
 // ---------- queries ----------
@@ -179,7 +230,8 @@ export const accounts = () =>
 export const jars = (month: string, includeArchived = false) =>
   db.getAllSync<Jar>(`SELECT j.id, j.name, j.type, j.is_budget, j.is_debt,
     COALESCE((SELECT s.archived FROM jar_archive s WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) AS is_archived,
-    COALESCE((SELECT SUM(amount) FROM postings p WHERE p.jar_id = j.id), 0) AS balance,
+    COALESCE((SELECT SUM(amount) FROM postings p WHERE p.jar_id = j.id), 0)
+      + COALESCE((SELECT SUM(amount) FROM debt_postings dp WHERE dp.jar_id = j.id), 0) AS balance,
     (SELECT CASE WHEN t.cleared = 1 THEN NULL ELSE t.amount END FROM jar_targets t WHERE t.jar_id = j.id AND t.effective_month <= ? ORDER BY t.effective_month DESC LIMIT 1) AS target,
     COALESCE((SELECT SUM(p.amount) FROM postings p JOIN transactions x ON x.id = p.tx_id
       WHERE p.jar_id = j.id AND (x.kind = 'income' OR (x.kind = 'allocation' AND x.to_jar_id = j.id))
@@ -190,9 +242,10 @@ export const jars = (month: string, includeArchived = false) =>
 
 export const debtPeople = (month: string, includeArchived = false) =>
   db.getAllSync<DebtPerson>(`SELECT j.id, j.name,
-    COALESCE((SELECT SUM(p.amount) FROM postings p WHERE p.jar_id = j.id), 0) AS balance,
+    COALESCE((SELECT SUM(p.amount) FROM postings p WHERE p.jar_id = j.id), 0)
+      + COALESCE((SELECT SUM(dp.amount) FROM debt_postings dp WHERE dp.jar_id = j.id), 0) AS balance,
     COALESCE((SELECT SUM(t.amount) FROM transactions t
-      WHERE t.jar_id = j.id AND t.kind = 'expense' AND t.card_id IS NOT NULL
+      WHERE (t.jar_id = j.id OR t.debt_jar_id = j.id) AND t.kind = 'expense' AND t.card_id IS NOT NULL
         AND t.paid_tx_id IS NULL AND t.deleted = 0), 0) AS unpaid_card_charges,
     COALESCE((SELECT s.archived FROM jar_archive s
       WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) AS is_archived
@@ -207,10 +260,10 @@ export const debtTotals = () =>
     COALESCE(SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END), 0) AS owed_to_you,
     COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) AS you_owe
     FROM (
-      SELECT COALESCE(SUM(p.amount), 0) AS balance
-      FROM jars j LEFT JOIN postings p ON p.jar_id = j.id
+      SELECT COALESCE((SELECT SUM(p.amount) FROM postings p WHERE p.jar_id = j.id), 0)
+        + COALESCE((SELECT SUM(dp.amount) FROM debt_postings dp WHERE dp.jar_id = j.id), 0) AS balance
+      FROM jars j
       WHERE j.is_debt = 1
-      GROUP BY j.id
     )`) ?? { owed_to_you: 0, you_owe: 0 };
 
 export const portions = (accountId: string) =>
@@ -241,14 +294,16 @@ export const cards = () =>
     FROM cards c ORDER BY c.sort_order, c.rowid`);
 
 export const unpaidCharges = (cardId: string) =>
-  db.getAllSync<Charge>(`SELECT x.id, x.date, x.description, x.amount, x.jar_id, COALESCE(j.name, 'Unallocated Funds') AS jar_name
+  db.getAllSync<Charge>(`SELECT x.id, x.date, x.description, x.amount, x.jar_id, x.debt_jar_id,
+    COALESCE(j.name, 'Unallocated Funds') AS jar_name
     FROM transactions x LEFT JOIN jars j ON j.id = x.jar_id
     WHERE x.card_id = ? AND x.kind = 'expense' AND x.paid_tx_id IS NULL AND x.deleted = 0
     ORDER BY x.date, x.rowid`, [cardId]);
 
 export function getTransaction(id: string): TxDetail | null {
   const t = one<Omit<TxDetail, 'allocations'>>(
-    'SELECT id, kind, date, description, amount, account_id, card_id, jar_id, category_id FROM transactions WHERE id = ? AND deleted = 0',
+    `SELECT id, kind, date, description, amount, account_id, card_id, jar_id, category_id, debt_jar_id, paid_by_person
+     FROM transactions WHERE id = ? AND deleted = 0`,
     [id],
   );
   if (!t) return null;
@@ -264,10 +319,15 @@ const queryTransactions = (month: string, jarId?: string) => {
     : `AND (
       t.jar_id = ? OR t.to_jar_id = ?
       OR EXISTS (SELECT 1 FROM postings p WHERE p.tx_id = t.id AND p.jar_id = ?)
+      OR t.debt_jar_id = ?
+      OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?)
     )`;
-  const params = jarId === undefined ? [month] : [month, jarId, jarId, jarId];
+  const params = jarId === undefined ? [month] : [month, jarId, jarId, jarId, jarId, jarId];
   return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id,
-    a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name, tj.name AS to_jar_name, c.name AS category_name
+    a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name,
+    tj.name AS to_jar_name, c.name AS category_name,
+    COALESCE(d.name, (SELECT GROUP_CONCAT(DISTINCT j2.name) FROM debt_postings dp JOIN jars j2 ON j2.id = dp.jar_id
+      WHERE dp.tx_id = t.id)) AS debt_person_name
     FROM transactions t
     LEFT JOIN accounts a ON a.id = t.account_id
     LEFT JOIN cards cr ON cr.id = t.card_id
@@ -275,6 +335,7 @@ const queryTransactions = (month: string, jarId?: string) => {
     LEFT JOIN jars j ON j.id = t.jar_id
     LEFT JOIN jars tj ON tj.id = t.to_jar_id
     LEFT JOIN categories c ON c.id = t.category_id
+    LEFT JOIN jars d ON d.id = t.debt_jar_id
     WHERE t.deleted = 0 AND substr(t.date, 1, 7) = ? ${jarFilter}
     ORDER BY t.date DESC, t.rowid DESC`, params);
 };
@@ -288,21 +349,31 @@ export function debtHistory(jarId: string) {
   }
   return db.getAllSync<DebtHistoryEntry>(`SELECT t.id, t.kind, t.date, t.description,
     CASE
-      WHEN t.kind IN ('income', 'card_payment') THEN ABS(COALESCE(SUM(p.amount), t.amount))
+      WHEN t.kind IN ('income', 'card_payment', 'debt_payment_out', 'debt_payment_in') THEN ABS(
+        COALESCE((SELECT SUM(dp.amount) FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?), 0)
+        + COALESCE((SELECT SUM(p.amount) FROM postings p WHERE p.tx_id = t.id AND p.jar_id = ?), 0)
+      )
       ELSE t.amount
     END AS amount,
-    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL THEN 0
-      ELSE COALESCE(SUM(p.amount), 0) END AS balance_change,
-    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND t.paid_tx_id IS NULL THEN t.amount ELSE 0 END AS unpaid_card_charge,
-    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND t.paid_tx_id IS NOT NULL THEN 1 ELSE 0 END AS paid_card_charge,
+    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND t.debt_jar_id = ? AND t.paid_tx_id IS NULL THEN 0
+      ELSE COALESCE((SELECT SUM(dp.amount) FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?), 0)
+        + COALESCE((SELECT SUM(p.amount) FROM postings p WHERE p.tx_id = t.id AND p.jar_id = ?), 0)
+      END AS balance_change,
+    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND (t.jar_id = ? OR t.debt_jar_id = ?) AND t.paid_tx_id IS NULL
+      THEN t.amount ELSE 0 END AS unpaid_card_charge,
+    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND (t.jar_id = ? OR t.debt_jar_id = ?) AND t.paid_tx_id IS NOT NULL
+      THEN 1 ELSE 0 END AS paid_card_charge,
     a.name AS account_name, c.name AS card_name
     FROM transactions t
-    LEFT JOIN postings p ON p.tx_id = t.id AND p.jar_id = ?
     LEFT JOIN accounts a ON a.id = t.account_id
     LEFT JOIN cards c ON c.id = t.card_id
-    WHERE t.deleted = 0 AND (t.jar_id = ? OR p.tx_id IS NOT NULL)
-    GROUP BY t.id
-    ORDER BY t.date DESC, t.rowid DESC`, [jarId, jarId]);
+    WHERE t.deleted = 0 AND (
+      t.jar_id = ? OR t.debt_jar_id = ?
+      OR EXISTS (SELECT 1 FROM postings p WHERE p.tx_id = t.id AND p.jar_id = ?)
+      OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?)
+    )
+    ORDER BY t.date DESC, t.rowid DESC`,
+  [jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId]);
 }
 
 // ---------- mutations (validated; throw Error with a user-facing message) ----------
@@ -474,12 +545,15 @@ export function archiveJar(jarId: string, month: string) {
   if (!activeJars.some((item) => item.id === jarId)) throw new Error('This JAR is already archived for this month.');
 
   if (jar.is_debt === 1) {
-    const balance = sumOf('SELECT COALESCE(SUM(amount), 0) AS s FROM postings WHERE jar_id = ?', [jarId]);
+    const balance = sumOf(`SELECT
+      COALESCE((SELECT SUM(amount) FROM postings WHERE jar_id = ?), 0)
+        + COALESCE((SELECT SUM(amount) FROM debt_postings WHERE jar_id = ?), 0) AS s`, [jarId, jarId]);
     if (balance !== 0) throw new Error('Settle this person’s balance before archiving.');
     const unpaidCharges = one<{ count: number }>(
       `SELECT COUNT(*) AS count FROM transactions
-       WHERE jar_id = ? AND kind = 'expense' AND card_id IS NOT NULL AND paid_tx_id IS NULL AND deleted = 0`,
-      [jarId],
+       WHERE (jar_id = ? OR debt_jar_id = ?) AND kind = 'expense'
+         AND card_id IS NOT NULL AND paid_tx_id IS NULL AND deleted = 0`,
+      [jarId, jarId],
     )?.count ?? 0;
     if (unpaidCharges > 0) throw new Error('Resolve this person’s unpaid card charges before archiving.');
   }
@@ -544,9 +618,15 @@ export function createCard(name: string, dueDay: number) {
   });
 }
 
-function checkIncome(i: IncomeInput) {
+function checkIncome(i: IncomeInput, allowedDebtJarIds: string[] = []) {
   if (i.amount <= 0) throw new Error('Enter an amount above zero.');
   if (i.allocations.reduce((s, a) => s + a.amount, 0) > i.amount) throw new Error('The JAR allocations add up to more than the income.');
+  if (i.allocations.some((allocation) => (
+    !allowedDebtJarIds.includes(allocation.jarId)
+    && one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [allocation.jarId])?.is_debt === 1
+  ))) {
+    throw new Error('Use a Debt payment transaction for money received from or paid to a person.');
+  }
 }
 
 function writeIncome(id: string, i: IncomeInput) {
@@ -564,7 +644,13 @@ export function addIncome(i: IncomeInput) {
 }
 
 export function updateIncome(id: string, i: IncomeInput) {
-  checkIncome(i);
+  assertDebtTransactionEditable(id);
+  const existingDebtJarIds = db.getAllSync<{ jar_id: string }>(
+    `SELECT DISTINCT j.id AS jar_id FROM postings p JOIN jars j ON j.id = p.jar_id
+     WHERE p.tx_id = ? AND j.is_debt = 1`,
+    [id],
+  ).map((row) => row.jar_id);
+  checkIncome(i, existingDebtJarIds);
   inTx(() => {
     db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
     db.runSync('UPDATE transactions SET date = ?, description = ?, amount = ?, account_id = ? WHERE id = ?',
@@ -575,7 +661,19 @@ export function updateIncome(id: string, i: IncomeInput) {
 
 function checkExpense(e: ExpenseInput) {
   if (e.amount <= 0) throw new Error('Enter an amount above zero.');
-  if (!!e.accountId === !!e.cardId) throw new Error('Choose either an account or a credit card.');
+  if (e.paidByPerson) {
+    if (!e.debtJarId) throw new Error('Choose the person who paid for this expense.');
+    if (e.accountId || e.cardId) throw new Error('An expense paid by a person cannot use your account or credit card.');
+  } else if (!!e.accountId === !!e.cardId) {
+    throw new Error('Choose either an account or a credit card.');
+  }
+  if (e.debtJarId) {
+    const activePerson = jars(e.date.slice(0, 7)).some((jar) => jar.id === e.debtJarId && jar.is_debt === 1);
+    if (!activePerson) throw new Error('Choose an active Debt JAR for this expense.');
+    if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [e.jarId])?.is_debt === 1) {
+      throw new Error('Choose a regular expense JAR, separate from the Debt JAR.');
+    }
+  }
   if (e.categoryId && !one<{ is_budget: number }>('SELECT is_budget FROM jars WHERE id = ?', [e.jarId])?.is_budget) {
     throw new Error('Categories can only be used with the Budget JAR.');
   }
@@ -583,7 +681,12 @@ function checkExpense(e: ExpenseInput) {
 
 // Account expenses move money now. Card expenses stay out of balances until the card is paid.
 function writeExpense(id: string, e: ExpenseInput) {
-  if (e.accountId) post(id, e.accountId, e.jarId, -e.amount);
+  if (e.accountId) {
+    post(id, e.accountId, e.jarId, -e.amount);
+    if (e.debtJarId) postDebt(id, e.debtJarId, -e.amount);
+  } else if (e.paidByPerson && e.debtJarId) {
+    postDebt(id, e.debtJarId, e.amount);
+  }
 }
 
 export function addExpense(e: ExpenseInput) {
@@ -592,6 +695,7 @@ export function addExpense(e: ExpenseInput) {
     const t = insertTx({
       kind: 'expense', date: e.date, description: e.description, amount: e.amount,
       accountId: e.accountId, cardId: e.cardId, jarId: e.jarId, categoryId: e.categoryId,
+      debtJarId: e.debtJarId, paidByPerson: e.paidByPerson,
     });
     writeExpense(t, e);
   });
@@ -599,11 +703,15 @@ export function addExpense(e: ExpenseInput) {
 
 export function updateExpense(id: string, e: ExpenseInput) {
   checkExpense(e);
+  assertDebtTransactionEditable(id);
   inTx(() => {
     assertUnpaid(id);
     db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
-    db.runSync('UPDATE transactions SET date = ?, description = ?, amount = ?, account_id = ?, card_id = ?, jar_id = ?, category_id = ? WHERE id = ?',
-      [e.date, e.description, e.amount, e.accountId, e.cardId, e.jarId, e.categoryId, id]);
+    db.runSync('DELETE FROM debt_postings WHERE tx_id = ?', [id]);
+    db.runSync(`UPDATE transactions SET date = ?, description = ?, amount = ?, account_id = ?,
+      card_id = ?, jar_id = ?, category_id = ?, debt_jar_id = ?, paid_by_person = ? WHERE id = ?`,
+    [e.date, e.description, e.amount, e.accountId, e.cardId, e.jarId, e.categoryId,
+      e.debtJarId ?? null, e.paidByPerson ? 1 : 0, id]);
     writeExpense(id, e);
   });
 }
@@ -617,8 +725,35 @@ export function payCard(p: { date: string; accountId: string; cardId: string; ch
     const t = insertTx({ kind: 'card_payment', date: p.date, description: 'Card payment', amount: total, accountId: p.accountId, cardId: p.cardId });
     for (const c of charges) {
       post(t, p.accountId, c.jar_id, -c.amount);
+      if (c.debt_jar_id) postDebt(t, c.debt_jar_id, -c.amount);
       db.runSync('UPDATE transactions SET paid_tx_id = ? WHERE id = ?', [t, c.id]);
     }
+  });
+}
+
+export function addDebtPayment(p: {
+  date: string; accountId: string; debtJarId: string; amount: number; direction: 'sent' | 'received';
+}) {
+  if (p.amount <= 0) throw new Error('Enter an amount above zero.');
+  if (!jars(p.date.slice(0, 7)).some((jar) => jar.id === p.debtJarId && jar.is_debt === 1)) {
+    throw new Error('Choose an active Debt JAR.');
+  }
+  if (!one<{ id: string }>('SELECT id FROM accounts WHERE id = ?', [p.accountId])) {
+    throw new Error('Choose an active account.');
+  }
+  const amount = p.direction === 'sent' ? -p.amount : p.amount;
+  const personName = one<{ name: string }>('SELECT name FROM jars WHERE id = ?', [p.debtJarId])?.name;
+  if (!personName) throw new Error('This person no longer exists.');
+  inTx(() => {
+    const t = insertTx({
+      kind: p.direction === 'sent' ? 'debt_payment_out' : 'debt_payment_in',
+      date: p.date,
+      description: p.direction === 'sent' ? `Paid ${personName}` : `Received from ${personName}`,
+      amount: p.amount,
+      accountId: p.accountId,
+    });
+    post(t, p.accountId, UNALLOC, amount);
+    postDebt(t, p.debtJarId, amount);
   });
 }
 
@@ -650,9 +785,11 @@ export function addAllocation(x: { date: string; accountId: string; fromJar: str
 
 // Deleting a card payment restores its charges to unpaid. Paid charges can't be deleted directly.
 export function deleteTransaction(id: string) {
+  assertDebtTransactionEditable(id);
   assertUnpaid(id);
   inTx(() => {
     db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
+    db.runSync('DELETE FROM debt_postings WHERE tx_id = ?', [id]);
     db.runSync('UPDATE transactions SET paid_tx_id = NULL WHERE paid_tx_id = ?', [id]);
     db.runSync('UPDATE transactions SET deleted = 1 WHERE id = ?', [id]);
   });

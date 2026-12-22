@@ -10,6 +10,8 @@ export type Snapshot = {
   card_id: string | null;
   jar_id: string | null;
   category_id: string | null;
+  debt_jar_id: string | null;
+  paid_by_person: number;
 };
 
 export type HistoryRow = {
@@ -24,7 +26,8 @@ export type HistoryRow = {
 
 // Values before the change, stored as JSON so an edit or delete can be shown later.
 const SNAPSHOT_OLD = `json_object('date', OLD.date, 'description', OLD.description, 'amount', OLD.amount,
-  'account_id', OLD.account_id, 'card_id', OLD.card_id, 'jar_id', OLD.jar_id, 'category_id', OLD.category_id)`;
+  'account_id', OLD.account_id, 'card_id', OLD.card_id, 'jar_id', OLD.jar_id, 'category_id', OLD.category_id,
+  'debt_jar_id', OLD.debt_jar_id, 'paid_by_person', OLD.paid_by_person)`;
 
 export function installHistory() {
   db.execSync(`
@@ -36,16 +39,19 @@ CREATE TABLE IF NOT EXISTS tx_history (
   before TEXT
 );
 CREATE INDEX IF NOT EXISTS tx_history_tx ON tx_history (tx_id);
+DROP TRIGGER IF EXISTS tx_history_edited;
+DROP TRIGGER IF EXISTS tx_history_deleted;
 CREATE TRIGGER IF NOT EXISTS tx_history_created AFTER INSERT ON transactions
 WHEN NEW.kind IN ('income', 'expense')
 BEGIN
   INSERT INTO tx_history (tx_id, action) VALUES (NEW.id, 'created');
 END;
-CREATE TRIGGER IF NOT EXISTS tx_history_edited AFTER UPDATE OF date, description, amount, account_id, card_id, jar_id, category_id ON transactions
+CREATE TRIGGER IF NOT EXISTS tx_history_edited AFTER UPDATE OF date, description, amount, account_id, card_id, jar_id, category_id, debt_jar_id, paid_by_person ON transactions
 WHEN NEW.kind IN ('income', 'expense') AND NEW.deleted = 0
   AND (OLD.date IS NOT NEW.date OR OLD.description IS NOT NEW.description OR OLD.amount IS NOT NEW.amount
     OR OLD.account_id IS NOT NEW.account_id OR OLD.card_id IS NOT NEW.card_id
-    OR OLD.jar_id IS NOT NEW.jar_id OR OLD.category_id IS NOT NEW.category_id)
+    OR OLD.jar_id IS NOT NEW.jar_id OR OLD.category_id IS NOT NEW.category_id
+    OR OLD.debt_jar_id IS NOT NEW.debt_jar_id OR OLD.paid_by_person IS NOT NEW.paid_by_person)
 BEGIN
   INSERT INTO tx_history (tx_id, action, before) VALUES (NEW.id, 'edited', ${SNAPSHOT_OLD});
 END;

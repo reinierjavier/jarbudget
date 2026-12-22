@@ -299,7 +299,8 @@ export function MonthBar({ value, onChange }: { value: string; onChange: (m: str
 }
 
 export const KIND_LABEL: Record<string, string> = {
-  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Allocation', opening: 'Opening balance', card_payment: 'Card payment',
+  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Allocation', opening: 'Opening balance',
+  card_payment: 'Card payment', debt_payment_out: 'Payment to person', debt_payment_in: 'Payment received',
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
@@ -312,11 +313,14 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     t.jar_name,
     t.to_jar_name && `→ ${t.to_jar_name}`,
     t.category_name,
+    t.debt_person_name && `Debt · ${t.debt_person_name}`,
   ].filter(Boolean).join(' · ');
   const date = monthDay ? t.date.slice(5).replace('-', '/') : toDisplay(t.date);
   const subtitle = [date, detail || null].filter(Boolean).join(' · ');
   const title = t.description || KIND_LABEL[t.kind];
-  const signed = t.kind === 'income' ? t.amount : t.kind === 'expense' ? -t.amount : 0;
+  const signed = t.kind === 'income' || t.kind === 'debt_payment_in'
+    ? t.amount
+    : t.kind === 'expense' || t.kind === 'debt_payment_out' ? -t.amount : 0;
   const run = (fn: () => void) => {
     try {
       fn();

@@ -10,7 +10,7 @@ import { fmt, thisMonth, toDisplay } from '../src/money';
 import { useQuery } from '../src/store';
 import { Btn, Card, Empty, Field, KIND_LABEL, Money, MonthBar, Row, Screen, Txt, useC } from '../src/ui';
 
-function DebtHistoryRow({ entry }: { entry: DebtHistoryEntry }) {
+function DebtHistoryRow({ entry, readOnly = false }: { entry: DebtHistoryEntry; readOnly?: boolean }) {
   const c = useC();
   const unpaid = entry.unpaid_card_charge > 0;
   const paidCardCharge = entry.paid_card_charge === 1;
@@ -28,10 +28,10 @@ function DebtHistoryRow({ entry }: { entry: DebtHistoryEntry }) {
 
   const openActions = () => {
     const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
-    if (!paidCardCharge && (entry.kind === 'income' || entry.kind === 'expense')) {
+    if (!readOnly && !paidCardCharge && (entry.kind === 'income' || entry.kind === 'expense')) {
       buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${entry.kind}?id=${entry.id}`) });
     }
-    if (!paidCardCharge) {
+    if (!readOnly && !paidCardCharge) {
       buttons.push({
         text: 'Delete',
         style: 'destructive',
@@ -45,7 +45,12 @@ function DebtHistoryRow({ entry }: { entry: DebtHistoryEntry }) {
       });
     }
     buttons.push({ text: 'Close', style: 'cancel' });
-    Alert.alert(title, paidCardCharge ? 'Delete the card payment to unlock this charge.' : subtitle, buttons);
+    Alert.alert(
+      title,
+      readOnly ? 'Restore this person before editing or deleting their transactions.'
+        : paidCardCharge ? 'Delete the card payment to unlock this charge.' : subtitle,
+      buttons,
+    );
   };
 
   return (
@@ -181,9 +186,22 @@ export default function Debts() {
                 A person can be archived after their balance is settled and unpaid card charges are resolved.
               </Txt>
             )}
+            {!archived && (
+              <>
+                <Btn
+                  label="Record payment"
+                  small
+                  ghost
+                  onPress={() => router.push(`/new/debt-payment?person=${encodeURIComponent(person.id)}`)}
+                />
+                <Txt sub style={{ fontSize: 12, marginTop: 6, marginBottom: 8 }}>
+                  To record an expense, use Add Expense and select this person under Debt person.
+                </Txt>
+              </>
+            )}
             <Txt bold style={{ marginBottom: 4 }}>History</Txt>
             {history.length > 0
-              ? history.map((entry) => <DebtHistoryRow key={entry.id} entry={entry} />)
+              ? history.map((entry) => <DebtHistoryRow key={entry.id} entry={entry} readOnly={archived} />)
               : <Txt sub style={{ fontSize: 13 }}>No transactions for this person yet.</Txt>}
           </View>
         )}

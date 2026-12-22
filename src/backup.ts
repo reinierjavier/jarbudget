@@ -6,9 +6,9 @@ import { notify } from './store';
 import { installHistory } from './history';
 
 // Tables in dependency order: parents first, children last.
-const TABLES = ['accounts', 'jars', 'jar_targets', 'categories', 'category_budgets', 'cards', 'transactions', 'postings'];
+const TABLES = ['accounts', 'jars', 'jar_archive', 'jar_targets', 'categories', 'category_budgets', 'cards', 'transactions', 'postings', 'debt_postings'];
 const FORMAT = 'household-jar';
-const VERSION = 1;
+const VERSION = 2;
 
 const buildBackup = () => {
   const tables: Record<string, unknown[]> = {};
@@ -39,8 +39,11 @@ export async function restoreBackup(): Promise<string | null> {
 
   const text = await FileSystem.readAsStringAsync(picked.assets[0].uri);
   const data = JSON.parse(text);
-  if (data?.format !== FORMAT || data?.version !== VERSION) throw new Error('This file is not a Household JAR backup.');
+  if (data?.format !== FORMAT || ![1, VERSION].includes(data?.version)) {
+    throw new Error('This file is not a Household JAR backup.');
+  }
   TABLES.forEach((t) => {
+    if ((t === 'debt_postings' || t === 'jar_archive') && data.version === 1) return;
     if (!Array.isArray(data.tables?.[t])) throw new Error(`Backup is missing the ${t} table.`);
   });
 
@@ -52,7 +55,7 @@ export async function restoreBackup(): Promise<string | null> {
     db.execSync('DROP TRIGGER IF EXISTS tx_history_created');
     [...TABLES].reverse().forEach((t) => db.execSync(`DELETE FROM ${t}`));
     TABLES.forEach((t) => {
-      for (const row of data.tables[t] as Record<string, unknown>[]) {
+      for (const row of (data.tables[t] ?? []) as Record<string, unknown>[]) {
         const cols = Object.keys(row);
         if (!cols.every((c) => /^[a-z_]+$/.test(c))) throw new Error('Backup contains invalid column names.');
         db.runSync(

@@ -9,14 +9,14 @@ import { Btn, Chip, Chips, Empty, Field, MonthBar, Screen, Txt, TxRow } from '..
 
 const FILTERS: [string, string][] = [
   ['all', 'All'], ['income', 'Income'], ['expense', 'Expense'], ['transfer', 'Transfer'],
-  ['allocation', 'Move'], ['card_payment', 'Card payment'], ['opening', 'Opening'],
+  ['allocation', 'Move'], ['card_payment', 'Card payment'], ['debt', 'Debt payments'], ['opening', 'Opening'],
 ];
 
 // Search covers description, account, JAR, and category names.
 const matches = (t: Tx, query: string) => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [t.description, t.account_name, t.to_account_name, t.jar_name, t.to_jar_name, t.category_name]
+  return [t.description, t.account_name, t.to_account_name, t.jar_name, t.to_jar_name, t.category_name, t.debt_person_name]
     .some((v) => (v ?? '').toLowerCase().includes(q));
 };
 
@@ -26,7 +26,11 @@ export default function Activity() {
   const [query, setQuery] = useState('');
   const list = useQuery(() => transactions(month), [month]);
 
-  const shown = list.filter((t) => (type === 'all' || t.kind === type) && matches(t, query));
+  const shown = list.filter((t) => (
+    type === 'all'
+    || t.kind === type
+    || (type === 'debt' && (t.kind === 'debt_payment_out' || t.kind === 'debt_payment_in'))
+  ) && matches(t, query));
   const income = shown.filter((t) => t.kind === 'income').reduce((s, t) => s + t.amount, 0);
   const spent = shown.filter((t) => t.kind === 'expense').reduce((s, t) => s + t.amount, 0);
 
