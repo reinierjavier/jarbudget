@@ -9,7 +9,7 @@ import { Btn, Chip, Chips, Empty, Field, MonthBar, Screen, Txt, TxRow } from '..
 
 const FILTERS: [string, string][] = [
   ['all', 'All'], ['income', 'Income'], ['expense', 'Expense'], ['transfer', 'Transfer'],
-  ['allocation', 'Move'], ['card_payment', 'Card payment'], ['debt', 'Debt payments'], ['opening', 'Opening'],
+  ['allocation', 'JAR Transfer'], ['card_payment', 'Card payment'], ['debt', 'Debt payments'], ['opening', 'Opening'],
 ];
 
 // Search covers description, account, JAR, and category names.

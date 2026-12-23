@@ -12,7 +12,7 @@ import { fmt, isoOf, parseDate, parseMoney, thisMonth, today, toDisplay } from '
 import { Btn, Card, Chip, Chips, Field, Screen, Txt, useC } from '../../src/ui';
 
 const TITLES: Record<string, string> = {
-  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Move money',
+  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Transfer',
   account: 'New account', debt: 'Add person', 'debt-payment': 'Debt payment', jar: 'New JAR',
   category: 'Category budget', card: 'New credit card', 'pay-card': 'Pay card',
 };

@@ -302,19 +302,29 @@ export function MonthBar({ value, onChange }: { value: string; onChange: (m: str
 }
 
 export const KIND_LABEL: Record<string, string> = {
-  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Allocation', opening: 'Opening balance',
+  income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Transfer', opening: 'Opening balance',
   card_payment: 'Card payment', debt_payment_out: 'Payment to person', debt_payment_in: 'Payment received',
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean }) {
   const { valuesHidden } = usePrivacy();
   const c = useC();
+  const transferDetail = t.kind === 'transfer' && t.account_name && t.to_account_name
+    ? shortTransfer
+      ? `${t.account_name} → ${t.to_account_name}`
+      : `Transfer from ${t.account_name} to ${t.to_account_name}`
+    : null;
+  const jarTransferDetail = t.kind === 'allocation' && t.jar_name && t.to_jar_name
+    ? shortTransfer
+      ? `${t.jar_name} → ${t.to_jar_name}`
+      : `Transfer from ${t.jar_name} to ${t.to_jar_name}`
+    : null;
   const detail = [
-    t.account_name,
-    t.to_account_name && `→ ${t.to_account_name}`,
-    t.jar_name,
-    t.to_jar_name && `→ ${t.to_jar_name}`,
+    transferDetail,
+    jarTransferDetail,
+    !transferDetail && !jarTransferDetail && t.account_name,
+    !transferDetail && !jarTransferDetail && t.jar_name,
     t.category_name,
     t.debt_person_name && `Debt · ${t.debt_person_name}`,
   ].filter(Boolean).join(' · ');
@@ -361,8 +371,10 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
               <Text numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
                 {dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{`${Number(t.date.slice(-2))} · `}</Text>}
                 <Text style={{ color: c.text, fontWeight: '600' }}>{title}</Text>
-                {!dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.category_name ?? 'No category'}`}</Text>}
-                {(t.account_name || t.card_name) && (
+                {transferDetail && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${transferDetail}`}</Text>}
+                {jarTransferDetail && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${jarTransferDetail}`}</Text>}
+                {!transferDetail && !jarTransferDetail && !dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.category_name ?? 'No category'}`}</Text>}
+                {!transferDetail && !jarTransferDetail && (t.account_name || t.card_name) && (
                   <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.account_name ?? t.card_name}`}</Text>
                 )}
               </Text>

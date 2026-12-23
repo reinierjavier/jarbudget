@@ -17,7 +17,7 @@ const ACTIONS = {
   income: { label: 'Income', icon: 'add-circle-outline' as const, path: '/new/income' },
   expense: { label: 'Expense', icon: 'remove-circle-outline' as const, path: '/new/expense' },
   transfer: { label: 'Transfer', icon: 'swap-horizontal-outline' as const, path: '/new/transfer' },
-  move: { label: 'Move between JARs', icon: 'git-compare-outline' as const, path: '/new/allocate' },
+  move: { label: 'Transfer between JARs', icon: 'git-compare-outline' as const, path: '/new/allocate' },
   debt: { label: 'Debt payment', icon: 'people-outline' as const, path: '/new/debt-payment' },
 };
 
