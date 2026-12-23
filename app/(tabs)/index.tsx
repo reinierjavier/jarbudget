@@ -1,9 +1,9 @@
 import { accounts, debtTotals, jars } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { Card, Empty, Money, QuickAction, Row, Screen, Txt } from '../../src/ui';
+import { Card, Empty, Money, Row, Screen, Txt } from '../../src/ui';
 import { router } from 'expo-router';
 import { fmt, thisMonth } from '../../src/money';
-import { Pressable, View } from 'react-native';
+import { Pressable } from 'react-native';
 
 export default function Home() {
   const accts = useQuery(() => accounts());
@@ -28,11 +28,6 @@ export default function Home() {
           <Row left={<Txt sub>You owe</Txt>} right={<Money value={debts.you_owe} />} />
         </Card>
       </Pressable>
-
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction label="Income" icon="+" tone="positive" accessibilityLabel="Record income" onPress={() => router.push('/new/income')} />
-        <QuickAction label="Expense" icon="−" tone="negative" accessibilityLabel="Record expense" onPress={() => router.push('/new/expense')} />
-      </View>
 
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
       {accts.length === 0 ? (

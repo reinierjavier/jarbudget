@@ -1,6 +1,8 @@
-import { router, Tabs } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { router, Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ColorValue, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useC } from '../../src/ui';
 
 const TABS: [string, string][] = [
@@ -10,6 +12,22 @@ const TABS: [string, string][] = [
   ['budget', 'Budget'],
   ['activity', 'Activity'],
 ];
+
+const ACTIONS = {
+  income: { label: 'Income', icon: 'add-circle-outline' as const, path: '/new/income' },
+  expense: { label: 'Expense', icon: 'remove-circle-outline' as const, path: '/new/expense' },
+  transfer: { label: 'Transfer', icon: 'swap-horizontal-outline' as const, path: '/new/transfer' },
+  move: { label: 'Move between JARs', icon: 'git-compare-outline' as const, path: '/new/allocate' },
+  debt: { label: 'Debt payment', icon: 'people-outline' as const, path: '/new/debt-payment' },
+};
+
+const PAGE_ACTIONS: Record<string, (keyof typeof ACTIONS)[]> = {
+  '/': ['income', 'expense', 'transfer'],
+  '/accounts': ['income', 'expense', 'transfer', 'debt'],
+  '/jars': ['income', 'expense', 'move', 'debt'],
+  '/budget': ['expense'],
+  '/activity': ['income', 'expense', 'transfer', 'move', 'debt'],
+};
 
 function TabIcon({ name, color }: { name: string; color: ColorValue }) {
   if (name === 'index') {
@@ -48,37 +66,115 @@ function TabIcon({ name, color }: { name: string; color: ColorValue }) {
 
 export default function TabsLayout() {
   const c = useC();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const actions = PAGE_ACTIONS[pathname] ?? [];
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: c.accent,
-        tabBarInactiveTintColor: c.sub,
-        tabBarStyle: { backgroundColor: c.surface },
-        headerStyle: { backgroundColor: c.surface },
-        headerTintColor: c.text,
-        headerRight: () => (
-          <Pressable
-            onPress={() => router.push('/settings')}
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            hitSlop={8}
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}
+    <View style={{ flex: 1 }}>
+      <Tabs
+        screenOptions={{
+          tabBarActiveTintColor: c.accent,
+          tabBarInactiveTintColor: c.sub,
+          tabBarStyle: { backgroundColor: c.surface },
+          headerStyle: { backgroundColor: c.surface },
+          headerTintColor: c.text,
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push('/settings')}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              hitSlop={8}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}
+            >
+              <Ionicons name="settings-outline" size={22} color={c.text} />
+            </Pressable>
+          ),
+        }}
+      >
+        {TABS.map(([name, title]) => (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            options={{
+              title,
+              tabBarIcon: ({ color }) => <TabIcon name={name} color={color} />,
+            }}
+          />
+        ))}
+      </Tabs>
+      {actions.length > 0 && (
+        <>
+          {menuOpen && (
+            <Pressable
+              onPress={() => setMenuOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close transaction menu"
+              style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.14)' }}
+            />
+          )}
+          <View
+            pointerEvents="box-none"
+            style={{ position: 'absolute', right: 20, bottom: 76 + insets.bottom, alignItems: 'flex-end' }}
           >
-            <Ionicons name="settings-outline" size={22} color={c.text} />
-          </Pressable>
-        ),
-      }}
-    >
-      {TABS.map(([name, title]) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarIcon: ({ color }) => <TabIcon name={name} color={color} />,
-          }}
-        />
-      ))}
-    </Tabs>
+            {menuOpen && (
+              <View style={{ alignItems: 'flex-end', marginBottom: 12, gap: 10 }}>
+                {actions.map((key) => {
+                  const action = ACTIONS[key];
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => {
+                        setMenuOpen(false);
+                        router.push(action.path);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Record ${action.label.toLowerCase()}`}
+                      style={({ pressed }) => ({
+                        height: 48,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        paddingHorizontal: 16,
+                        borderRadius: 24,
+                        backgroundColor: c.surface,
+                        opacity: pressed ? 0.75 : 1,
+                        elevation: 4,
+                      })}
+                    >
+                      <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{action.label}</Text>
+                      <Ionicons name={action.icon} size={21} color={c.accent} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <Pressable
+              onPress={() => setMenuOpen((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel={menuOpen ? 'Close transaction menu' : 'Record a transaction'}
+              accessibilityState={{ expanded: menuOpen }}
+              style={({ pressed }) => ({
+                width: 56,
+                height: 56,
+                borderRadius: 28,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: c.accent,
+                opacity: pressed ? 0.8 : 1,
+                elevation: 6,
+              })}
+            >
+              <Ionicons name={menuOpen ? 'close' : 'add'} size={30} color={c.onAccent} />
+            </Pressable>
+          </View>
+        </>
+      )}
+    </View>
   );
 }

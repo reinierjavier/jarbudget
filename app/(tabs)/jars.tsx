@@ -39,7 +39,6 @@ export default function Jars() {
     <Screen>
       <MonthBar value={month} onChange={setMonth} />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction label="Move" icon="↔" accessibilityLabel="Move money between JARs" onPress={() => router.push('/new/allocate')} />
         <QuickAction label="Manage" icon="⚙" accessibilityLabel="Manage JARs" onPress={() => router.push('/manage-jars')} />
         <QuickAction label="Debts" icon="↗" accessibilityLabel="Manage debts and people" onPress={() => router.push('/debts')} />
       </View>

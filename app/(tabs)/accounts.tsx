@@ -83,7 +83,6 @@ export default function Accounts() {
   return (
     <Screen>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction label="Transfer" icon="↔" accessibilityLabel="Transfer between accounts" onPress={() => router.push('/new/transfer')} />
         <QuickAction
           label="Manage"
           icon="⚙"
