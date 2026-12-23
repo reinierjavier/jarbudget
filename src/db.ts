@@ -134,6 +134,10 @@ export type TxDetail = {
   debt_jar_id: string | null; paid_by_person: number;
   allocations: { jar_id: string; amount: number }[];
 };
+export type TransactionSuggestion = TxDetail & {
+  account_name: string | null; card_name: string | null; jar_name: string | null;
+  category_name: string | null; debt_person_name: string | null;
+};
 export type ExpenseInput = {
   date: string; description: string; amount: number; jarId: string; categoryId: string | null;
   accountId: string | null; cardId: string | null; debtJarId?: string | null; paidByPerson?: boolean;
@@ -311,6 +315,35 @@ export function getTransaction(id: string): TxDetail | null {
     ? db.getAllSync<{ jar_id: string; amount: number }>('SELECT jar_id, amount FROM postings WHERE tx_id = ? AND jar_id <> ?', [id, UNALLOC])
     : [];
   return { ...t, allocations };
+}
+
+export function transactionSuggestions(kind: 'income' | 'expense', description: string, excludeId?: string): TransactionSuggestion[] {
+  const search = description.trim();
+  if (search.length < 2) return [];
+  const rows = db.getAllSync<Omit<TransactionSuggestion, 'allocations'>>(
+    `SELECT t.id, t.kind, t.date, t.description, t.amount, t.account_id, t.card_id, t.jar_id, t.category_id,
+      t.debt_jar_id, t.paid_by_person, a.name AS account_name, cr.name AS card_name, j.name AS jar_name,
+      c.name AS category_name, d.name AS debt_person_name
+     FROM transactions t
+     LEFT JOIN accounts a ON a.id = t.account_id
+     LEFT JOIN cards cr ON cr.id = t.card_id
+     LEFT JOIN jars j ON j.id = t.jar_id
+     LEFT JOIN categories c ON c.id = t.category_id
+     LEFT JOIN jars d ON d.id = t.debt_jar_id
+     WHERE t.kind = ? AND t.deleted = 0 AND t.description LIKE ? COLLATE NOCASE
+       ${excludeId ? 'AND t.id <> ?' : ''}
+     ORDER BY t.date DESC, t.rowid DESC LIMIT 5`,
+    excludeId ? [kind, `%${search}%`, excludeId] : [kind, `%${search}%`],
+  );
+  return rows.map((row) => ({
+    ...row,
+    allocations: kind === 'income'
+      ? db.getAllSync<{ jar_id: string; amount: number }>(
+        'SELECT jar_id, amount FROM postings WHERE tx_id = ? AND jar_id <> ?',
+        [row.id, UNALLOC],
+      )
+      : [],
+  }));
 }
 
 const queryTransactions = (month: string, jarId?: string) => {

@@ -5,7 +5,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
   accounts, addAllocation, addDebtPayment, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
   createDebtPerson, createJar, debtPeople, getTransaction, jars, payCard, portions, saveCategoryBudget, unpaidCharges,
-  updateExpense, updateIncome, UNALLOC,
+  transactionSuggestions, updateExpense, updateIncome, UNALLOC,
 } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, isoOf, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
@@ -180,6 +180,11 @@ export default function NewScreen() {
   const [dueDay, setDueDay] = useState('');
   const [accountType, setAccountType] = useState<'account' | 'card'>('account');
   const [desc, setDesc] = useState(editing?.description ?? '');
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
+  const suggestions = useQuery(
+    () => (k === 'income' || k === 'expense' ? transactionSuggestions(k, desc, id) : []),
+    [k, desc, id],
+  );
   const [amount, setAmount] = useState(
     editing ? toInput(editing.amount) : categoryEditing?.budget != null ? toInput(categoryEditing.budget) : '',
   );
@@ -256,6 +261,41 @@ export default function NewScreen() {
       if (paidByPerson) setDebtJarId(null);
       setPaidByPerson(false);
     }
+  };
+
+  const applySuggestion = (suggestion: (typeof suggestions)[number]) => {
+    setDesc(suggestion.description);
+    setSuggestionsDismissed(true);
+    setAmount(toInput(suggestion.amount));
+    if (k === 'income') {
+      setAcct(accts.some((account) => account.id === suggestion.account_id) ? suggestion.account_id : null);
+      setAlloc(Object.fromEntries(
+        suggestion.allocations
+          .filter((allocation) => incomeJarChoices.some((choice) => choice.id === allocation.jar_id))
+          .map((allocation) => [allocation.jar_id, toInput(allocation.amount)]),
+      ));
+      return;
+    }
+
+    const suggestedJar = jarChoices.some((choice) => choice.id === suggestion.jar_id) ? suggestion.jar_id : null;
+    const suggestedPerson = debtPersonChoices.some((person) => person.id === suggestion.debt_jar_id)
+      ? suggestion.debt_jar_id
+      : null;
+    setJar(suggestedJar);
+    setCat(
+      suggestedJar && js.find((item) => item.id === suggestedJar)?.is_budget === 1
+        && cats.some((category) => category.id === suggestion.category_id)
+        ? suggestion.category_id
+        : null,
+    );
+    setPaidByPerson(suggestion.paid_by_person === 1 && suggestedPerson !== null);
+    setDebtJarId(suggestedPerson);
+    setAcct(suggestion.paid_by_person === 1
+      ? null
+      : accts.some((account) => account.id === suggestion.account_id) ? suggestion.account_id : null);
+    setCard(suggestion.paid_by_person === 1
+      ? null
+      : cardList.some((item) => item.id === suggestion.card_id) ? suggestion.card_id : null);
   };
 
   const save = () => {
@@ -399,7 +439,50 @@ export default function NewScreen() {
         {(k === 'card' || (k === 'account' && accountType === 'card')) && (
           <Field label="Due day of the month (1–31)" value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" placeholder="15" />
         )}
-        {['income', 'expense', 'transfer'].includes(k) && <Field label="Note (optional)" value={desc} onChangeText={setDesc} placeholder="e.g. Meralco bill" />}
+        {['income', 'expense', 'transfer'].includes(k) && (
+          <Field
+            label="Note (optional)"
+            value={desc}
+            onChangeText={(value) => {
+              setDesc(value);
+              setSuggestionsDismissed(false);
+            }}
+            placeholder="e.g. Meralco bill"
+          />
+        )}
+        {(k === 'income' || k === 'expense') && !suggestionsDismissed && suggestions.length > 0 && (
+          <View style={{ marginTop: -4, marginBottom: 12 }}>
+            <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Previous entries · tap to autofill</Txt>
+            {suggestions.map((suggestion) => {
+              const details = [
+                suggestion.category_name,
+                suggestion.jar_name,
+                suggestion.account_name ?? suggestion.card_name ?? suggestion.debt_person_name,
+              ].filter(Boolean).join(' · ');
+              return (
+                <Pressable
+                  key={suggestion.id}
+                  onPress={() => applySuggestion(suggestion)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Autofill from ${suggestion.description}, ${details || 'no category or source'}, ${fmt(suggestion.amount)}`}
+                  style={({ pressed }) => ({
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
+                    marginBottom: 4,
+                    borderRadius: 8,
+                    backgroundColor: palette.bg,
+                    opacity: pressed ? 0.7 : 1,
+                  })}
+                >
+                  <Text numberOfLines={1} style={{ color: palette.text, fontSize: 14, fontWeight: '500' }}>
+                    {`${suggestion.description} · ${fmt(suggestion.amount)}`}
+                  </Text>
+                  {!!details && <Txt sub style={{ fontSize: 12 }}>{details}</Txt>}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         {dated && (
           <View style={{ marginBottom: 12 }}>
             <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Date</Txt>
