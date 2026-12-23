@@ -57,7 +57,7 @@ export default function Activity() {
       {Object.entries(days).map(([date, rows]) => (
         <View key={date}>
           <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
-          {rows.map((t) => <TxRow key={t.id} t={t} maskable={false} />)}
+          {rows.map((t) => <TxRow key={t.id} t={t} maskable={false} hideDate />)}
         </View>
       ))}
     </Screen>

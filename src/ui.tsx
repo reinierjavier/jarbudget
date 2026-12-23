@@ -307,7 +307,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean }) {
   const { valuesHidden } = usePrivacy();
   const c = useC();
   const detail = [
@@ -319,7 +319,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     t.debt_person_name && `Debt · ${t.debt_person_name}`,
   ].filter(Boolean).join(' · ');
   const date = monthDay ? t.date.slice(5).replace('-', '/') : toDisplay(t.date);
-  const subtitle = [date, detail || null].filter(Boolean).join(' · ');
+  const subtitle = [hideDate ? null : date, detail || null].filter(Boolean).join(' · ');
   const title = t.description || KIND_LABEL[t.kind];
   const signed = t.kind === 'income' || t.kind === 'debt_payment_in'
     ? t.amount
