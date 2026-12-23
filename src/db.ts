@@ -125,7 +125,8 @@ export type DebtHistoryEntry = {
 };
 export type Tx = {
   id: string; kind: string; date: string; description: string; amount: number; jar_id: string | null;
-  account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null; to_jar_name: string | null;
+  account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null;
+  to_jar_id: string | null; to_jar_name: string | null;
   category_name: string | null; debt_person_name: string | null;
 };
 export type TxDetail = {
@@ -356,7 +357,7 @@ const queryTransactions = (month: string, jarId?: string) => {
       OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?)
     )`;
   const params = jarId === undefined ? [month] : [month, jarId, jarId, jarId, jarId, jarId];
-  return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id,
+  return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id, t.to_jar_id,
     a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name,
     tj.name AS to_jar_name, c.name AS category_name,
     COALESCE(d.name, (SELECT GROUP_CONCAT(DISTINCT j2.name) FROM debt_postings dp JOIN jars j2 ON j2.id = dp.jar_id

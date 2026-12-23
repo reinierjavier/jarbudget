@@ -307,7 +307,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false, jarContextId }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean; jarContextId?: string }) {
   const { valuesHidden } = usePrivacy();
   const c = useC();
   const transferDetail = t.kind === 'transfer' && t.account_name && t.to_account_name
@@ -331,9 +331,18 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
   const date = monthDay ? t.date.slice(5).replace('-', '/') : toDisplay(t.date);
   const subtitle = [hideDate ? null : date, detail || null].filter(Boolean).join(' · ');
   const title = t.description || KIND_LABEL[t.kind];
-  const signed = t.kind === 'income' || t.kind === 'debt_payment_in'
-    ? t.amount
-    : t.kind === 'expense' || t.kind === 'debt_payment_out' ? -t.amount : 0;
+  const jarTransferAmount = jarContextId && t.kind === 'allocation'
+    ? jarContextId === t.jar_id
+      ? -t.amount
+      : jarContextId === t.to_jar_id
+        ? t.amount
+        : 0
+    : null;
+  const signed = jarTransferAmount !== null
+    ? jarTransferAmount
+    : t.kind === 'income' || t.kind === 'debt_payment_in'
+      ? t.amount
+      : t.kind === 'expense' || t.kind === 'debt_payment_out' ? -t.amount : 0;
   const run = (fn: () => void) => {
     try {
       fn();
