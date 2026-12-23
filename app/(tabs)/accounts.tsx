@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { accounts, cards, portions } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { Card, Empty, Money, QuickAction, Row, Screen, Txt, useC } from '../../src/ui';
+import { Card, Empty, Money, Row, Screen, Txt, useC } from '../../src/ui';
 
 function CreditCardIcon({ color }: { color: string }) {
   return (
@@ -82,16 +82,8 @@ export default function Accounts() {
   const c = useC();
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction
-          label="Manage"
-          icon="⚙"
-          accessibilityLabel="Manage accounts and credit cards"
-          onPress={() => router.push('/manage-accounts')}
-        />
-      </View>
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
-      {list.length === 0 && <Empty text="No accounts yet. Add one from Manage." />}
+      {list.length === 0 && <Empty text="No accounts yet. Add one from Settings." />}
       {list.map((a) => (
         <AccountRow
           key={a.id}
@@ -103,7 +95,7 @@ export default function Accounts() {
       ))}
 
       <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>
-      {cardList.length === 0 && <Empty text="No credit cards yet. Add one from Manage." />}
+      {cardList.length === 0 && <Empty text="No credit cards yet. Add one from Settings." />}
       {cardList.map((card) => (
         <Pressable
           key={card.id}

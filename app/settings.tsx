@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { exportBackup, restoreBackup } from '../src/backup';
 import { Btn, Card, Chip, Chips, Screen, Txt, usePrivacy, useTheme } from '../src/ui';
 
@@ -63,6 +63,14 @@ export default function Settings() {
           <Chip label="Light" active={mode === 'light'} onPress={() => setMode('light')} />
           <Chip label="Dark" active={mode === 'dark'} onPress={() => setMode('dark')} />
         </Chips>
+      </Card>
+      <Card>
+        <Txt bold>Manage</Txt>
+        <Txt sub style={{ marginVertical: 8 }}>Manage your accounts, JARs, debts, and budget categories.</Txt>
+        <Btn label="Manage accounts" onPress={() => router.push('/manage-accounts')} />
+        <Btn label="Manage JARs" onPress={() => router.push('/manage-jars')} />
+        <Btn label="Manage debts" onPress={() => router.push('/debts')} />
+        <Btn label="Manage categories" onPress={() => router.push('/categories')} />
       </Card>
       <Card>
         <Txt bold>Backup</Txt>

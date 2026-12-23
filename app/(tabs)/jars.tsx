@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { accountPortions, debtPeople, jars, transactionsForJar, UNALLOC } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, thisMonth } from '../../src/money';
-import { Card, Empty, MonthBar, Money, QuickAction, Row, Screen, Txt, TxRow, useC } from '../../src/ui';
+import { Card, Empty, MonthBar, Money, Row, Screen, Txt, TxRow, useC } from '../../src/ui';
 
 export default function Jars() {
   const [month, setMonth] = useState(thisMonth());
@@ -38,10 +38,6 @@ export default function Jars() {
   return (
     <Screen>
       <MonthBar value={month} onChange={setMonth} />
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-        <QuickAction label="Manage" icon="⚙" accessibilityLabel="Manage JARs" onPress={() => router.push('/manage-jars')} />
-        <QuickAction label="Debts" icon="↗" accessibilityLabel="Manage debts and people" onPress={() => router.push('/debts')} />
-      </View>
       {!js.some((j) => j.id !== UNALLOC) && <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />}
       {listedJars.map((j) => {
         const fundingPercentage = j.target && j.target > 0

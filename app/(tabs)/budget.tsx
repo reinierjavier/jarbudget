@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { categories, jars, monthSpend, transactions } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
@@ -66,13 +65,7 @@ export default function Budget() {
       <MonthBar value={month} onChange={setMonth} />
       {!bj && <Empty text="Set a Budget JAR in JARs to track monthly spending." />}
 
-      <Pressable
-        onPress={() => router.push(`/categories?month=${month}`)}
-        accessibilityRole="button"
-        accessibilityLabel="Manage categories and budgets"
-        style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
-      >
-        <Card style={{ padding: 10, marginBottom: 8 }}>
+      <Card style={{ padding: 10, marginBottom: 8 }}>
           <Row
             left={<Txt bold style={{ fontSize: 18 }}>Monthly Expenses</Txt>}
             right={bj ? (
@@ -89,11 +82,11 @@ export default function Budget() {
                   fontSize={14}
                 />
               </View>
-            ) : <Txt sub style={{ fontSize: 13 }}>Manage categories</Txt>}
+            ) : <Txt sub style={{ fontSize: 13 }}>No budget set</Txt>}
           />
           <View style={{ height: 1, backgroundColor: c.div, marginVertical: 6 }} />
           {cats.length === 0 ? (
-            <Txt sub style={{ fontSize: 13 }}>Tap to add a category.</Txt>
+            <Txt sub style={{ fontSize: 13 }}>No categories yet. Add one from Settings.</Txt>
           ) : cats.map((category) => {
             const usage = usagePercent(category.spent, category.budget);
             return (
@@ -112,11 +105,7 @@ export default function Budget() {
               </View>
             );
           })}
-          <Txt style={{ color: c.accent, fontSize: 13, fontWeight: '600', textAlign: 'right', marginTop: 6 }}>
-            Manage categories ›
-          </Txt>
-        </Card>
-      </Pressable>
+      </Card>
 
       <Txt bold style={{ marginVertical: 4 }}>Expenses</Txt>
       <Chips>
