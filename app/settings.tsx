@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack } from 'expo-router';
 import { exportBackup, restoreBackup } from '../src/backup';
-import { Btn, Card, Screen, Txt } from '../src/ui';
+import { Btn, Card, Chip, Chips, Screen, Txt, usePrivacy, useTheme } from '../src/ui';
 
 export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const { mode, setMode } = useTheme();
+  const { valuesHidden, setValuesHidden } = usePrivacy();
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -45,7 +47,23 @@ export default function Settings() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Backup and restore' }} />
+      <Stack.Screen options={{ title: 'Settings' }} />
+      <Card>
+        <Txt bold>Display values</Txt>
+        <Txt sub style={{ marginVertical: 8 }}>Choose whether amounts are visible throughout the app.</Txt>
+        <Chips>
+          <Chip label="Show" active={!valuesHidden} onPress={() => setValuesHidden(false)} />
+          <Chip label="Hide" active={valuesHidden} onPress={() => setValuesHidden(true)} />
+        </Chips>
+      </Card>
+      <Card>
+        <Txt bold>Appearance</Txt>
+        <Txt sub style={{ marginVertical: 8 }}>Choose the app theme.</Txt>
+        <Chips>
+          <Chip label="Light" active={mode === 'light'} onPress={() => setMode('light')} />
+          <Chip label="Dark" active={mode === 'dark'} onPress={() => setMode('dark')} />
+        </Chips>
+      </Card>
       <Card>
         <Txt bold>Backup</Txt>
         <Txt sub style={{ marginVertical: 8 }}>Data stays on this device. Back up before reinstalling the app or changing phones.</Txt>

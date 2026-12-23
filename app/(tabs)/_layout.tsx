@@ -1,6 +1,7 @@
-import { Tabs } from 'expo-router';
-import { ColorValue, Text, View } from 'react-native';
-import { PrivacyToggle, ThemeToggle, useC } from '../../src/ui';
+import { router, Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { ColorValue, Pressable, Text, View } from 'react-native';
+import { useC } from '../../src/ui';
 
 const TABS: [string, string][] = [
   ['index', 'Home'],
@@ -56,10 +57,15 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: c.surface },
         headerTintColor: c.text,
         headerRight: () => (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <PrivacyToggle />
-            <ThemeToggle />
-          </View>
+          <Pressable
+            onPress={() => router.push('/settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            hitSlop={8}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}
+          >
+            <Ionicons name="settings-outline" size={22} color={c.text} />
+          </Pressable>
         ),
       }}
     >
@@ -70,7 +76,6 @@ export default function TabsLayout() {
           options={{
             title,
             tabBarIcon: ({ color }) => <TabIcon name={name} color={color} />,
-            ...(name === 'activity' ? { headerRight: () => <ThemeToggle /> } : {}),
           }}
         />
       ))}

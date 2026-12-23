@@ -29,14 +29,16 @@ export function useTheme() {
   }, []);
 
   const mode: ThemeMode = themePreference ?? (systemTheme === 'dark' ? 'dark' : 'light');
-  const toggleTheme = () => {
-    const next: ThemeMode = mode === 'dark' ? 'light' : 'dark';
+  const setMode = (next: ThemeMode) => {
     themePreference = next;
     setSetting('theme', next);
     themeListeners.forEach((listener) => listener());
   };
+  const toggleTheme = () => {
+    setMode(mode === 'dark' ? 'light' : 'dark');
+  };
 
-  return { mode, toggleTheme };
+  return { mode, setMode, toggleTheme };
 }
 
 export function usePrivacy() {
@@ -50,14 +52,15 @@ export function usePrivacy() {
     };
   }, []);
 
-  const toggleValues = () => {
-    valuesHidden = !valuesHidden;
+  const setValuesHidden = (next: boolean) => {
+    valuesHidden = next;
     setSetting('values_hidden', String(valuesHidden));
     privacyListeners.forEach((listener) => listener());
   };
+  const toggleValues = () => setValuesHidden(!valuesHidden);
 
   const formatAmount = (value: number) => valuesHidden ? '••••' : fmt(value);
-  return { valuesHidden, toggleValues, formatAmount };
+  return { valuesHidden, setValuesHidden, toggleValues, formatAmount };
 }
 
 export function ThemeToggle() {
