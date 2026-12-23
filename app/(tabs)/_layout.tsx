@@ -3,7 +3,7 @@ import { router, Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ColorValue, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useC } from '../../src/ui';
+import { useC, useTheme } from '../../src/ui';
 
 const TABS: [string, string][] = [
   ['index', 'Home'],
@@ -19,6 +19,14 @@ const ACTIONS = {
   transfer: { label: 'Transfer', icon: 'swap-horizontal-outline' as const, path: '/new/transfer' },
   move: { label: 'Move between JARs', icon: 'git-compare-outline' as const, path: '/new/allocate' },
   debt: { label: 'Debt payment', icon: 'people-outline' as const, path: '/new/debt-payment' },
+};
+
+const ACTION_COLORS = {
+  income: { light: ['#E7F3EA', '#276443'], dark: ['#254A36', '#B4E2C1'] },
+  expense: { light: ['#F8E9E7', '#963F36'], dark: ['#542D2B', '#F0B0A8'] },
+  transfer: { light: ['#E8F0F8', '#315C85'], dark: ['#293F58', '#B5D2F2'] },
+  move: { light: ['#F0EAF8', '#654A8A'], dark: ['#403451', '#D2BFF2'] },
+  debt: { light: ['#F8F1DF', '#79591D'], dark: ['#4A3B20', '#F0D28E'] },
 };
 
 const PAGE_ACTIONS: Record<string, (keyof typeof ACTIONS)[]> = {
@@ -66,6 +74,7 @@ function TabIcon({ name, color }: { name: string; color: ColorValue }) {
 
 export default function TabsLayout() {
   const c = useC();
+  const { mode } = useTheme();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,6 +135,7 @@ export default function TabsLayout() {
               <View style={{ alignItems: 'flex-end', marginBottom: 12, gap: 10 }}>
                 {actions.map((key) => {
                   const action = ACTIONS[key];
+                  const [backgroundColor, foregroundColor] = ACTION_COLORS[key][mode];
                   return (
                     <Pressable
                       key={key}
@@ -142,13 +152,13 @@ export default function TabsLayout() {
                         gap: 10,
                         paddingHorizontal: 16,
                         borderRadius: 24,
-                        backgroundColor: c.surface,
+                        backgroundColor,
                         opacity: pressed ? 0.75 : 1,
                         elevation: 4,
                       })}
                     >
-                      <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{action.label}</Text>
-                      <Ionicons name={action.icon} size={21} color={c.accent} />
+                      <Text style={{ color: foregroundColor, fontSize: 15, fontWeight: '600' }}>{action.label}</Text>
+                      <Ionicons name={action.icon} size={21} color={foregroundColor} />
                     </Pressable>
                   );
                 })}
