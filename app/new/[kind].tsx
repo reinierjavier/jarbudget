@@ -36,11 +36,13 @@ function AccountDropdown({
   items,
   value,
   onChange,
+  placeholder = 'Choose an account',
 }: {
   label: string;
-  items: { id: string; name: string }[];
+  items: { id: string; name: string; section?: string }[];
   value: string | null;
   onChange: (id: string) => void;
+  placeholder?: string;
 }) {
   const c = useC();
   const [open, setOpen] = useState(false);
@@ -52,7 +54,7 @@ function AccountDropdown({
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${selected?.name ?? 'Choose an account'}`}
+        accessibilityLabel={`${label}: ${selected?.name ?? placeholder}`}
         accessibilityState={{ expanded: open }}
         style={({ pressed }) => ({
           flexDirection: 'row',
@@ -66,28 +68,34 @@ function AccountDropdown({
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <Txt>{selected?.name ?? 'Choose an account'}</Txt>
+        <Txt>{selected?.name ?? placeholder}</Txt>
         <Txt sub>{open ? '⌃' : '⌄'}</Txt>
       </Pressable>
       {open && (
         <View style={{ marginTop: 4, borderWidth: 1, borderColor: c.div, borderRadius: 10, overflow: 'hidden' }}>
           {items.length === 0 ? (
             <View style={{ padding: 12 }}>
-              <Txt sub>No accounts available.</Txt>
+              <Txt sub>No options available.</Txt>
             </View>
           ) : items.map((item, index) => (
-            <Pressable
-              key={item.id}
-              onPress={() => {
-                onChange(item.id);
-                setOpen(false);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: item.id === value }}
-              style={{ padding: 12, backgroundColor: c.surface, borderBottomWidth: index < items.length - 1 ? 1 : 0, borderBottomColor: c.div }}
-            >
-              <Txt>{item.name}</Txt>
-            </Pressable>
+            <View key={item.id}>
+              {item.section && items[index - 1]?.section !== item.section && (
+                <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>
+                  <Txt sub style={{ fontSize: 12, fontWeight: '600' }}>{item.section}</Txt>
+                </View>
+              )}
+              <Pressable
+                onPress={() => {
+                  onChange(item.id);
+                  setOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: item.id === value }}
+                style={{ padding: 12, backgroundColor: c.surface, borderBottomWidth: index < items.length - 1 ? 1 : 0, borderBottomColor: c.div }}
+              >
+                <Txt>{item.name}</Txt>
+              </Pressable>
+            </View>
           ))}
         </View>
       )}
@@ -211,27 +219,44 @@ export default function NewScreen() {
   const selectedTotal = selected.reduce((s, c) => s + c.amount, 0);
   const allChargesSelected = charges.length > 0 && selected.length === charges.length;
 
-  // Household-paid expenses use one account or card; person-paid expenses use neither.
-  const sourceItems = [
-    ...accts.map((a) => ({ id: `a:${a.id}`, name: a.name })),
-    ...cardList.map((c) => ({ id: `c:${c.id}`, name: `${c.name} (card)` })),
-  ];
-  const sourceValue = acct ? `a:${acct}` : card ? `c:${card}` : null;
-  const setSource = (v: string) => {
-    if (v.startsWith('c:')) {
-      setCard(v.slice(2));
-      setAcct(null);
-    } else {
-      setAcct(v.slice(2));
-      setCard(null);
-    }
-  };
   const debtPersonChoices = allDebtPeople
     .filter((person) => person.is_archived !== 1 || person.id === editing?.debt_jar_id)
     .map((person) => ({ id: person.id, name: person.name }));
   const activeDebtPersonChoices = allDebtPeople
     .filter((person) => person.is_archived !== 1)
     .map((person) => ({ id: person.id, name: person.name }));
+
+  // The selected source determines whether the household or another person paid.
+  const sourceItems = [
+    ...accts.map((a) => ({ id: `a:${a.id}`, name: a.name, section: 'Accounts' })),
+    ...cardList.map((c) => ({ id: `c:${c.id}`, name: c.name, section: 'Cards' })),
+    ...debtPersonChoices.map((person) => ({
+      id: `p:${person.id}`,
+      name: `${person.name} · person`,
+      section: 'Paid by a person',
+    })),
+  ];
+  const sourceValue = paidByPerson && debtJarId
+    ? `p:${debtJarId}`
+    : acct ? `a:${acct}` : card ? `c:${card}` : null;
+  const setSource = (v: string) => {
+    if (v.startsWith('p:')) {
+      setDebtJarId(v.slice(2));
+      setPaidByPerson(true);
+      setAcct(null);
+      setCard(null);
+    } else if (v.startsWith('c:')) {
+      setCard(v.slice(2));
+      setAcct(null);
+      if (paidByPerson) setDebtJarId(null);
+      setPaidByPerson(false);
+    } else {
+      setAcct(v.slice(2));
+      setCard(null);
+      if (paidByPerson) setDebtJarId(null);
+      setPaidByPerson(false);
+    }
+  };
 
   const save = () => {
     try {
@@ -461,40 +486,27 @@ export default function NewScreen() {
           <>
             {chosenJar?.is_debt !== 1 && (
               <>
-                <Pick
-                  label="Debt person (optional)"
-                  items={[{ id: '', name: 'None' }, ...debtPersonChoices]}
-                  value={debtJarId ?? ''}
-                  set={(value) => {
-                    setDebtJarId(value || null);
-                    if (!value) setPaidByPerson(false);
-                  }}
+                <AccountDropdown
+                  label="Paid from"
+                  items={sourceItems}
+                  value={sourceValue}
+                  onChange={setSource}
+                  placeholder="Choose a source"
                 />
-                {debtJarId && (
-                  <>
-                    <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Who paid for this expense?</Txt>
-                    <Chips>
-                      <Chip label="Me / household" active={!paidByPerson} onPress={() => setPaidByPerson(false)} />
-                      <Chip
-                        label={`${debtPersonChoices.find((person) => person.id === debtJarId)?.name ?? 'Person'} paid`}
-                        active={paidByPerson}
-                        onPress={() => {
-                          setPaidByPerson(true);
-                          setAcct(null);
-                          setCard(null);
-                        }}
-                      />
-                    </Chips>
-                    {paidByPerson && (
-                      <Txt sub style={{ fontSize: 12, marginBottom: 8 }}>
-                        This records the expense and increases what you owe them; your account balance is unchanged.
-                      </Txt>
-                    )}
-                  </>
+                {paidByPerson ? (
+                  <Txt sub style={{ fontSize: 12, marginBottom: 8 }}>
+                    This records the expense and increases what you owe {debtPersonChoices.find((person) => person.id === debtJarId)?.name ?? 'them'}; your account balance is unchanged.
+                  </Txt>
+                ) : (
+                  <Pick
+                    label="Owed by (optional)"
+                    items={[{ id: '', name: 'None' }, ...debtPersonChoices]}
+                    value={debtJarId ?? ''}
+                    set={(value) => setDebtJarId(value || null)}
+                  />
                 )}
               </>
             )}
-            {!paidByPerson && <AccountDropdown label="Paid from" items={sourceItems} value={sourceValue} onChange={setSource} />}
           </>
         )}
         {k === 'expense' && <AccountDropdown label="Expense JAR" items={jarChoices} value={jar} onChange={setJar} />}
