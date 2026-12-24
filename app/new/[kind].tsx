@@ -580,14 +580,14 @@ export default function NewScreen() {
                   <Txt sub style={{ fontSize: 12, marginBottom: 8 }}>
                     This records the expense and increases what you owe {debtPersonChoices.find((person) => person.id === debtJarId)?.name ?? 'them'}; your account balance is unchanged.
                   </Txt>
-                ) : (
+                ) : debtPersonChoices.length > 0 ? (
                   <Pick
                     label="Owed by (optional)"
                     items={[{ id: '', name: 'None' }, ...debtPersonChoices]}
                     value={debtJarId ?? ''}
                     set={(value) => setDebtJarId(value || null)}
                   />
-                )}
+                ) : null}
               </>
             )}
           </>

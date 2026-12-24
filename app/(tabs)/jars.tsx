@@ -45,6 +45,17 @@ export default function Jars() {
           : 0;
         const progress = Math.min(100, Math.max(0, fundingPercentage));
         const person = personById.get(j.id);
+        const detail = j.id === UNALLOC
+          ? null
+          : j.is_debt === 1
+            ? j.balance < 0
+              ? 'Owes you'
+              : j.balance > 0
+                ? 'You owe'
+                : person?.unpaid_card_charges
+                  ? 'No paid balance'
+                  : 'Settled'
+            : j.type === 'fixed' ? 'Fixed payment' : 'Rollover';
         const groupTitle = j.id === budgetJars[0]?.id
           ? 'Budget JAR'
           : j.id === regularGroupJars[0]?.id
@@ -55,115 +66,100 @@ export default function Jars() {
 
         return (
           <View key={j.id}>
-          {groupTitle && <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>{groupTitle}</Txt>}
-          <Card>
-            <Pressable
-              onPress={() => setExpanded((current) => ({ ...current, [j.id]: !current[j.id] }))}
-              accessibilityRole="button"
-              accessibilityLabel={`${j.name}, ${expanded[j.id] ? 'collapse' : 'expand'} details`}
-              accessibilityState={{ expanded: !!expanded[j.id] }}
-            >
-              <Row
-                left={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
-                      <View
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRightWidth: 2,
-                          borderBottomWidth: 2,
-                          borderColor: c.sub,
-                          transform: [{ rotate: expanded[j.id] ? '225deg' : '45deg' }],
-                        }}
-                      />
-                    </View>
-                    <Txt bold>
-                      {j.is_budget
-                        ? `${j.name} · Budget JAR`
-                        : j.is_debt === 1
-                          ? `${j.name} · Debt`
-                          : j.name}
-                    </Txt>
-                  </View>
-                }
-                right={<Money value={j.is_debt === 1 ? Math.abs(j.balance) : j.balance} />}
-              />
-              {j.id !== UNALLOC && (
-                <View style={{ marginLeft: 32 }}>
-                  <Txt sub style={{ fontSize: 13 }}>
-                    {j.is_debt === 1
-                      ? j.balance < 0
-                        ? `${j.name} owes you`
-                        : j.balance > 0
-                          ? `You owe ${j.name}`
-                          : person?.unpaid_card_charges
-                            ? 'No paid balance'
-                            : 'Settled'
-                      : j.type === 'fixed' ? 'Fixed payment' : 'Rollover'}
-                  </Txt>
-                  {j.is_debt === 1 && person && person.unpaid_card_charges > 0 && (
-                    <Txt sub style={{ fontSize: 12, marginTop: 2 }}>
-                      {`${fmt(person.unpaid_card_charges)} on card, not yet paid`}
-                    </Txt>
-                  )}
-                  {j.is_debt !== 1 && j.target != null && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                      <View
-                        accessibilityRole="progressbar"
-                        accessibilityLabel={`${fundingPercentage}% funded`}
-                        accessibilityValue={{ min: 0, max: 100, now: progress }}
-                        style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.div, overflow: 'hidden' }}
-                      >
-                        <View style={{ width: `${progress}%`, height: '100%', backgroundColor: c.accent }} />
+            {groupTitle && <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>{groupTitle}</Txt>}
+            <Card>
+              <Pressable
+                onPress={() => setExpanded((current) => ({ ...current, [j.id]: !current[j.id] }))}
+                accessibilityRole="button"
+                accessibilityLabel={`${j.name}, ${expanded[j.id] ? 'collapse' : 'expand'} details`}
+                accessibilityState={{ expanded: !!expanded[j.id] }}
+              >
+                <Row
+                  left={
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                        <View
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRightWidth: 2,
+                            borderBottomWidth: 2,
+                            borderColor: c.sub,
+                            transform: [{ rotate: expanded[j.id] ? '225deg' : '45deg' }],
+                          }}
+                        />
                       </View>
-                      <Txt sub style={{ fontSize: 13, minWidth: 38, textAlign: 'right' }}>
-                        {`${fundingPercentage}%`}
-                      </Txt>
+                      <Txt bold>{j.name}</Txt>
+                      {detail && <Txt sub style={{ fontSize: 13 }}>{detail}</Txt>}
                     </View>
+                  }
+                  right={<Money value={j.is_debt === 1 ? Math.abs(j.balance) : j.balance} />}
+                />
+                {j.id !== UNALLOC && (
+                  <View style={{ marginLeft: 32 }}>
+                    {j.is_debt === 1 && person && person.unpaid_card_charges > 0 && (
+                      <Txt sub style={{ fontSize: 12, marginTop: 2 }}>
+                        {`${fmt(person.unpaid_card_charges)} on card, not yet paid`}
+                      </Txt>
+                    )}
+                    {j.is_debt !== 1 && j.target != null && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                        <View
+                          accessibilityRole="progressbar"
+                          accessibilityLabel={`${fundingPercentage}% funded`}
+                          accessibilityValue={{ min: 0, max: 100, now: progress }}
+                          style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.div, overflow: 'hidden' }}
+                        >
+                          <View style={{ width: `${progress}%`, height: '100%', backgroundColor: c.accent }} />
+                        </View>
+                        <Txt sub style={{ width: 82, fontSize: 13, textAlign: 'right', fontVariant: ['tabular-nums'] }}>
+                          {`${fundingPercentage}% Funded`}
+                        </Txt>
+                      </View>
+                    )}
+                  </View>
+                )}
+              </Pressable>
+              {expanded[j.id] && (
+                <View style={{ marginTop: 8 }}>
+                  <View style={{ height: 1, backgroundColor: c.div, marginBottom: 8 }} />
+                  {j.is_debt === 1 && (
+                    <Pressable
+                      onPress={() => router.push(`/debts?person=${encodeURIComponent(j.id)}`)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${j.name} debt history`}
+                      style={{ paddingVertical: 6 }}
+                    >
+                      <Txt style={{ color: c.accent, fontWeight: '600' }}>View debt history and manage person</Txt>
+                    </Pressable>
+                  )}
+                  <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Account balances</Txt>
+                  {accountPortionsByJar[j.id]?.length
+                    ? accountPortionsByJar[j.id].map((part) => (
+                      <Row
+                        key={part.account_id}
+                        left={<Txt sub>{part.name}</Txt>}
+                        right={<Money value={part.amount} />}
+                      />
+                    ))
+                    : <Txt sub style={{ fontSize: 13 }}>No account balances in this JAR.</Txt>}
+                  <View style={{ height: 1, backgroundColor: c.div, marginVertical: 8 }} />
+                  {j.is_debt === 1 ? (
+                    <Txt sub style={{ fontSize: 13, marginTop: 0 }}>Unpaid card charges are not included in this balance.</Txt>
+                  ) : j.is_budget === 1 ? (
+                    <Txt sub style={{ fontSize: 13, marginTop: 0 }}>Refer to the Budget tab for transactions.</Txt>
+                  ) : (
+                    <>
+
+                      <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Transactions</Txt>
+                      {transactionsByJar[j.id]?.length
+                        ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact aligned monthDay shortTransfer jarContextId={j.id} />)
+                        : <Txt sub style={{ fontSize: 13 }}>No transactions this month.</Txt>}
+                    </>
                   )}
                 </View>
               )}
-            </Pressable>
-            {expanded[j.id] && (
-              <View style={{ marginTop: 8 }}>
-                <View style={{ height: 1, backgroundColor: c.div, marginBottom: 8 }} />
-                {j.is_debt === 1 && (
-                  <Pressable
-                    onPress={() => router.push(`/debts?person=${encodeURIComponent(j.id)}`)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`View ${j.name} debt history`}
-                    style={{ paddingVertical: 6 }}
-                  >
-                    <Txt style={{ color: c.accent, fontWeight: '600' }}>View debt history and manage person</Txt>
-                  </Pressable>
-                )}
-                <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Account balances</Txt>
-                {accountPortionsByJar[j.id]?.length
-                  ? accountPortionsByJar[j.id].map((part) => (
-                    <Row
-                      key={part.account_id}
-                      left={<Txt sub>{part.name}</Txt>}
-                      right={<Money value={part.amount} />}
-                    />
-                  ))
-                  : <Txt sub style={{ fontSize: 13 }}>No account balances in this JAR.</Txt>}
-                {j.is_debt === 1 ? (
-                  <Txt sub style={{ fontSize: 13, marginTop: 8 }}>Unpaid card charges are not included in this balance.</Txt>
-                ) : j.is_budget === 1 ? (
-                  <Txt sub style={{ fontSize: 13, marginTop: 8 }}>Refer to the Budget tab for transactions.</Txt>
-                ) : (
-                  <>
-                    <View style={{ height: 1, backgroundColor: c.div, marginVertical: 8 }} />
-                    <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Transactions</Txt>
-                    {transactionsByJar[j.id]?.length
-                      ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact aligned monthDay shortTransfer jarContextId={j.id} />)
-                      : <Txt sub style={{ fontSize: 13 }}>No transactions this month.</Txt>}
-                  </>
-                )}
-              </View>
-            )}
-          </Card>
+            </Card>
           </View>
         );
       })}
