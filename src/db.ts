@@ -397,10 +397,12 @@ const queryTransactions = (month: string, jarId?: string) => {
   const jarFilter = jarId === undefined
     ? ''
     : `AND (
+      t.kind <> 'card_payment' AND (
       t.jar_id = ? OR t.to_jar_id = ?
       OR EXISTS (SELECT 1 FROM postings p WHERE p.tx_id = t.id AND p.jar_id = ?)
       OR t.debt_jar_id = ?
       OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?)
+      )
     )`;
   const params = jarId === undefined ? [month] : [month, jarId, jarId, jarId, jarId, jarId];
   return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id, t.to_jar_id,
