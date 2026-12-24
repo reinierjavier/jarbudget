@@ -162,6 +162,22 @@ export function setSetting(key: string, value: string) {
   );
 }
 
+export function resetData() {
+  db.execSync('BEGIN IMMEDIATE');
+  try {
+    ['tx_history', 'debt_postings', 'postings', 'transactions', 'category_budgets', 'jar_targets',
+      'jar_archive', 'cards', 'categories', 'accounts', 'jars'].forEach((table) => {
+      db.execSync(`DELETE FROM ${table}`);
+    });
+    db.runSync("INSERT INTO jars (id, name, type) VALUES (?, ?, ?)", [UNALLOC, 'Unallocated Funds', 'system']);
+    db.execSync('COMMIT');
+  } catch (error) {
+    db.execSync('ROLLBACK');
+    throw error;
+  }
+  notify();
+}
+
 function inTx(fn: () => void) {
   db.execSync('BEGIN');
   try {

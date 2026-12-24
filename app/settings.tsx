@@ -2,20 +2,22 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { exportBackup, restoreBackup } from '../src/backup';
+import { resetData } from '../src/db';
 import { Btn, Card, Chip, Chips, Screen, Txt, usePrivacy, useTheme } from '../src/ui';
 
 export default function Settings() {
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
+  const [backupNote, setBackupNote] = useState('');
+  const [resetNote, setResetNote] = useState('');
   const { mode, setMode } = useTheme();
   const { valuesHidden, setValuesHidden } = usePrivacy();
 
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<void>, errorTitle = 'Backup') => {
     setBusy(true);
     try {
       await fn();
     } catch (e) {
-      Alert.alert('Backup', e instanceof Error ? e.message : 'Something went wrong.');
+      Alert.alert(errorTitle, e instanceof Error ? e.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
@@ -24,7 +26,7 @@ export default function Settings() {
   const backup = () =>
     run(async () => {
       await exportBackup();
-      setNote('Backup saved. Keep it somewhere safe.');
+      setBackupNote('Backup saved. Keep it somewhere safe.');
     });
 
   const restore = () =>
@@ -39,8 +41,26 @@ export default function Settings() {
           onPress: () =>
             run(async () => {
               const safety = await restoreBackup();
-              setNote(safety ? `Restored. Your previous data is saved as ${safety}.` : 'Restore cancelled.');
+              setBackupNote(safety ? `Restored. Your previous data is saved as ${safety}.` : 'Restore cancelled.');
             }),
+        },
+      ],
+    );
+
+  const reset = () =>
+    Alert.alert(
+      'Reset all data?',
+      'This permanently deletes all accounts, JARs, transactions, debts, budgets, and change history on this device. Backup files and display preferences are kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset data',
+          style: 'destructive',
+          onPress: () =>
+            run(async () => {
+              resetData();
+              setResetNote('All data has been cleared.');
+            }, 'Reset data'),
         },
       ],
     );
@@ -77,7 +97,13 @@ export default function Settings() {
         <Txt sub style={{ marginVertical: 8 }}>Data stays on this device. Back up before reinstalling the app or changing phones.</Txt>
         <Btn label={busy ? 'Working…' : 'Back up now'} onPress={backup} />
         <Btn label="Restore from backup" ghost onPress={restore} />
-        {note !== '' && <Txt sub>{note}</Txt>}
+        {backupNote !== '' && <Txt sub>{backupNote}</Txt>}
+      </Card>
+      <Card>
+        <Txt bold>Reset data</Txt>
+        <Txt sub style={{ marginVertical: 8 }}>Permanently clear all financial data stored in the app.</Txt>
+        <Btn label={busy ? 'Working…' : 'Reset all data'} ghost onPress={reset} />
+        {resetNote !== '' && <Txt sub>{resetNote}</Txt>}
       </Card>
     </Screen>
   );
