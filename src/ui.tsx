@@ -343,6 +343,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     : t.kind === 'income' || t.kind === 'debt_payment_in'
       ? t.amount
       : t.kind === 'expense' || t.kind === 'debt_payment_out' ? -t.amount : 0;
+  const unpaid = jarContextId !== undefined && t.unpaid_card_charge === 1;
   const run = (fn: () => void) => {
     try {
       fn();
@@ -364,7 +365,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
+      accessibilityLabel={`${title}${unpaid ? ', unpaid card charge' : ''}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
     >
       <Card
         style={{
@@ -394,9 +395,21 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
               </>
             )
           }
-          right={signed !== 0
-            ? <Money value={signed} sign maskable={maskable} />
-            : <Money value={t.amount} neutral maskable={maskable} />}
+          right={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {unpaid && (
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={16}
+                  color={c.neg}
+                  accessibilityLabel="Unpaid card charge"
+                />
+              )}
+              {signed !== 0
+                ? <Money value={signed} sign maskable={maskable} />
+                : <Money value={t.amount} neutral maskable={maskable} />}
+            </View>
+          }
         />
       </Card>
     </Pressable>

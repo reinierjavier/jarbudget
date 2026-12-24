@@ -156,7 +156,7 @@ export type Tx = {
   id: string; kind: string; date: string; description: string; amount: number; jar_id: string | null;
   account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null;
   to_jar_id: string | null; to_jar_name: string | null;
-  category_name: string | null; debt_person_name: string | null;
+  category_name: string | null; debt_person_name: string | null; unpaid_card_charge: number;
 };
 export type TxDetail = {
   id: string; kind: string; date: string; description: string; amount: number;
@@ -408,6 +408,8 @@ const queryTransactions = (month: string, jarId?: string) => {
   return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id, t.to_jar_id,
     a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name,
     tj.name AS to_jar_name, c.name AS category_name,
+    CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND t.paid_tx_id IS NULL
+      THEN 1 ELSE 0 END AS unpaid_card_charge,
     COALESCE(d.name, (SELECT GROUP_CONCAT(DISTINCT j2.name) FROM debt_postings dp JOIN jars j2 ON j2.id = dp.jar_id
       WHERE dp.tx_id = t.id)) AS debt_person_name
     FROM transactions t
