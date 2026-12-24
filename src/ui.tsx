@@ -315,7 +315,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
       ? `${t.account_name} → ${t.to_account_name}`
       : `Transfer from ${t.account_name} to ${t.to_account_name}`
     : null;
-  const jarTransferDetail = !jarContextId && t.kind === 'allocation' && t.jar_name && t.to_jar_name
+  const jarTransferDetail = t.kind === 'allocation' && t.jar_name && t.to_jar_name
     ? shortTransfer
       ? `${t.jar_name} → ${t.to_jar_name}`
       : `Transfer from ${t.jar_name} to ${t.to_jar_name}`
@@ -323,7 +323,11 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
   const detail = [
     transferDetail,
     jarTransferDetail,
-    !transferDetail && !jarTransferDetail && (jarContextId ? t.account_name ?? t.card_name : t.account_name),
+    !transferDetail && !jarTransferDetail && (
+      t.kind === 'expense'
+        ? t.account_name ?? t.card_name
+        : t.account_name
+    ),
     !jarContextId && !transferDetail && !jarTransferDetail && t.jar_name,
     t.category_name,
     t.debt_person_name && `Debt · ${t.debt_person_name}`,
