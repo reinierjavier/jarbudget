@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { accountPortions, debtPeople, jars, transactionsForJar, UNALLOC } from '../../src/db';
+import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { fmt, thisMonth } from '../../src/money';
+import { dayLabel, fmt, thisMonth } from '../../src/money';
 import { Card, Empty, MonthBar, Money, Row, Screen, Txt, TxRow, useC } from '../../src/ui';
 
 export default function Jars() {
@@ -63,6 +64,11 @@ export default function Jars() {
             : j.id === debtJars[0]?.id
               ? 'Debt JARs'
               : null;
+        const jarTransactions = transactionsByJar[j.id] ?? [];
+        const transactionDays: Record<string, Tx[]> = {};
+        jarTransactions.forEach((t) => {
+          transactionDays[t.date] = [...(transactionDays[t.date] ?? []), t];
+        });
 
         return (
           <View key={j.id}>
@@ -152,8 +158,15 @@ export default function Jars() {
                     <>
 
                       <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Transactions</Txt>
-                      {transactionsByJar[j.id]?.length
-                        ? transactionsByJar[j.id].map((t) => <TxRow key={t.id} t={t} compact aligned monthDay shortTransfer jarContextId={j.id} />)
+                      {jarTransactions.length
+                        ? Object.entries(transactionDays).map(([date, rows]) => (
+                          <View key={date}>
+                            <Txt sub style={{ fontSize: 13, marginVertical: 4 }}>{dayLabel(date)}</Txt>
+                            <View style={{ marginLeft: 8 }}>
+                              {rows.map((t) => <TxRow key={t.id} t={t} compact aligned hideDate shortTransfer jarContextId={j.id} />)}
+                            </View>
+                          </View>
+                        ))
                         : <Txt sub style={{ fontSize: 13 }}>No transactions this month.</Txt>}
                     </>
                   )}
