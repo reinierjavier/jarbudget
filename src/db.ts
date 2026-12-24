@@ -8,6 +8,31 @@ import { thisMonth } from './money';
 // Credit card purchases have no postings until the card is paid. Paid charges point to their card payment.
 export const db = SQLite.openDatabaseSync('household.db');
 export const UNALLOC = 'unallocated';
+const INITIAL_BUDGET_JAR_ID = 'monthly-expenses';
+const INITIAL_CATEGORIES = ['Electricity', 'Gas', 'Grocery', 'Water', 'Others'];
+
+function seedInitialBudgetData() {
+  const hasUserJar = db.getFirstSync<{ id: string }>(
+    'SELECT id FROM jars WHERE id <> ? LIMIT 1',
+    [UNALLOC],
+  );
+  if (!hasUserJar) {
+    db.runSync(
+      'INSERT OR IGNORE INTO jars (id, name, type, is_budget) VALUES (?, ?, ?, 1)',
+      [INITIAL_BUDGET_JAR_ID, 'Monthly Expenses', 'rollover'],
+    );
+  }
+
+  const categoryCount = db.getFirstSync<{ count: number }>(
+    'SELECT COUNT(*) AS count FROM categories',
+  )?.count ?? 0;
+  if (categoryCount === 0) {
+    INITIAL_CATEGORIES.forEach((name) => {
+      const id = `initial-category-${name.toLowerCase()}`;
+      db.runSync('INSERT OR IGNORE INTO categories (id, name) VALUES (?, ?)', [id, name]);
+    });
+  }
+}
 
 db.execSync(`
 PRAGMA journal_mode = WAL;
@@ -84,6 +109,10 @@ const migrations: { version: number; up: () => void }[] = [
         CREATE INDEX IF NOT EXISTS debt_postings_tx ON debt_postings (tx_id);
       `);
     },
+  },
+  {
+    version: 4,
+    up: seedInitialBudgetData,
   },
 ];
 
@@ -170,6 +199,7 @@ export function resetData() {
       db.execSync(`DELETE FROM ${table}`);
     });
     db.runSync("INSERT INTO jars (id, name, type) VALUES (?, ?, ?)", [UNALLOC, 'Unallocated Funds', 'system']);
+    seedInitialBudgetData();
     db.execSync('COMMIT');
   } catch (error) {
     db.execSync('ROLLBACK');

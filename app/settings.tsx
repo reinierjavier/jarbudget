@@ -50,7 +50,7 @@ export default function Settings() {
   const reset = () =>
     Alert.alert(
       'Reset all data?',
-      'This permanently deletes all accounts, JARs, transactions, debts, budgets, and change history on this device. Backup files and display preferences are kept.',
+      'This clears all data on this device and restores the default Monthly Expenses JAR and categories. Transactions will be empty. Backup files and display preferences are kept.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -59,7 +59,7 @@ export default function Settings() {
           onPress: () =>
             run(async () => {
               resetData();
-              setResetNote('All data has been cleared.');
+              setResetNote('Data reset. Monthly Expenses and the default categories are ready.');
             }, 'Reset data'),
         },
       ],
