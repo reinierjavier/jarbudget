@@ -347,7 +347,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     : t.kind === 'income' || t.kind === 'debt_payment_in'
       ? t.amount
       : t.kind === 'expense' || t.kind === 'debt_payment_out' ? -t.amount : 0;
-  const unpaid = jarContextId !== undefined && t.unpaid_card_charge === 1;
+  const unpaid = t.kind === 'expense' && t.unpaid_card_charge === 1;
   const run = (fn: () => void) => {
     try {
       fn();
@@ -382,16 +382,26 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
         <Row
           left={
             singleLine ? (
-              <Text numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
-                {dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{`${Number(t.date.slice(-2))} · `}</Text>}
-                <Text style={{ color: c.text, fontWeight: '600' }}>{title}</Text>
-                {transferDetail && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${transferDetail}`}</Text>}
-                {jarTransferDetail && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${jarTransferDetail}`}</Text>}
-                {!transferDetail && !jarTransferDetail && !dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.category_name ?? 'No category'}`}</Text>}
-                {!transferDetail && !jarTransferDetail && (t.account_name || t.card_name) && (
-                  <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.account_name ?? t.card_name}`}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
+                  {dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{`${Number(t.date.slice(-2))} · `}</Text>}
+                  <Text style={{ color: c.text, fontWeight: '600' }}>{title}</Text>
+                  {transferDetail && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${transferDetail}`}</Text>}
+                  {jarTransferDetail && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${jarTransferDetail}`}</Text>}
+                  {!transferDetail && !jarTransferDetail && !dayOnly && <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.category_name ?? 'No category'}`}</Text>}
+                  {!transferDetail && !jarTransferDetail && (t.account_name || t.card_name) && (
+                    <Text style={{ color: c.sub, fontWeight: '400' }}>{` · ${t.account_name ?? t.card_name}`}</Text>
+                  )}
+                </Text>
+                {unpaid && !singleLine && (
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={16}
+                    color={c.neg}
+                    accessibilityLabel="Unpaid card charge"
+                  />
                 )}
-              </Text>
+              </View>
             ) : (
               <>
                 <Txt bold>{title}</Txt>
