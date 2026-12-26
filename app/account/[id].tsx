@@ -52,7 +52,7 @@ export default function AccountDetails() {
               <View key={date}>
                 <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
                 {rows.map((transaction) => (
-                  <TxRow key={transaction.id} t={transaction} hideDate />
+                  <TxRow key={transaction.id} t={transaction} hideDate hideExpenseAccount shortTransfer />
                 ))}
               </View>
             ))

@@ -307,7 +307,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false, jarContextId }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean; jarContextId?: string }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false, hideExpenseAccount = false, jarContextId }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean; hideExpenseAccount?: boolean; jarContextId?: string }) {
   const { valuesHidden } = usePrivacy();
   const c = useC();
   const transferDetail = t.kind === 'transfer' && t.account_name && t.to_account_name
@@ -325,7 +325,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     jarTransferDetail,
     !transferDetail && !jarTransferDetail && (
       t.kind === 'expense'
-        ? t.account_name ?? t.card_name
+        ? (hideExpenseAccount ? t.card_name : t.account_name ?? t.card_name)
         : t.account_name
     ),
     !jarContextId && !transferDetail && !jarTransferDetail && t.jar_name,
