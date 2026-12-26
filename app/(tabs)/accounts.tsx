@@ -1,7 +1,6 @@
-import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { accounts, cards, portions } from '../../src/db';
+import { accounts, cards } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { Card, Empty, Money, Row, Screen, Txt, useC } from '../../src/ui';
 
@@ -15,83 +14,25 @@ function CreditCardIcon({ color }: { color: string }) {
   );
 }
 
-function AccountRow({
-  account,
-  expanded,
-  onToggle,
-  indicatorColor,
-}: {
-  account: { id: string; name: string; balance: number };
-  expanded: boolean;
-  onToggle: () => void;
-  indicatorColor: string;
-}) {
-  const rows = useQuery(() => portions(account.id), [account.id]);
-  const expandable = rows.length > 0;
-
-  return (
-    <Pressable
-      onPress={expandable ? onToggle : undefined}
-      accessibilityRole={expandable ? 'button' : undefined}
-      accessibilityLabel={expandable ? `${expanded ? 'Hide' : 'Show'} JAR breakdown for ${account.name}` : undefined}
-      accessibilityState={expandable ? { expanded } : undefined}
-    >
-      <Card style={{ padding: 8, marginBottom: 4 }}>
-        <Row
-          left={
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
-                {expandable && (
-                  <View
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRightWidth: 2,
-                      borderBottomWidth: 2,
-                      borderColor: indicatorColor,
-                      transform: [{ rotate: expanded ? '225deg' : '45deg' }],
-                    }}
-                  />
-                )}
-              </View>
-              <Txt bold>{account.name}</Txt>
-            </View>
-          }
-          right={<Money value={account.balance} />}
-        />
-        {expandable && expanded && (
-          <View style={{ marginTop: 4, gap: 0 }}>
-            {rows.map((r) => (
-              <Row
-                key={r.jar_id}
-                left={<Txt sub>{r.name}</Txt>}
-                right={<Money value={r.amount} />}
-              />
-            ))}
-          </View>
-        )}
-      </Card>
-    </Pressable>
-  );
-}
-
 export default function Accounts() {
   const list = useQuery(() => accounts());
   const cardList = useQuery(() => cards());
-  const [open, setOpen] = useState<string | null>(null);
   const c = useC();
   return (
     <Screen>
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
       {list.length === 0 && <Empty text="No accounts yet. Add one from Settings." />}
       {list.map((a) => (
-        <AccountRow
+        <Pressable
           key={a.id}
-          account={a}
-          expanded={open === a.id}
-          onToggle={() => setOpen(open === a.id ? null : a.id)}
-          indicatorColor={c.sub}
-        />
+          onPress={() => router.push(`/account/${a.id}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`View details for ${a.name}`}
+        >
+          <Card style={{ padding: 8, marginBottom: 4 }}>
+            <Row left={<Txt bold>{a.name}</Txt>} right={<Money value={a.balance} />} />
+          </Card>
+        </Pressable>
       ))}
 
       <Txt bold style={{ marginVertical: 8 }}>Credit cards</Txt>

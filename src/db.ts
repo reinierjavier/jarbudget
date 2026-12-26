@@ -393,7 +393,13 @@ export function transactionSuggestions(kind: 'income' | 'expense', description: 
   }));
 }
 
-const queryTransactions = (month: string, jarId?: string) => {
+const queryTransactions = (month?: string, jarId?: string, accountId?: string) => {
+  const filters = ['t.deleted = 0'];
+  const params: string[] = [];
+  if (month !== undefined) {
+    filters.push('substr(t.date, 1, 7) = ?');
+    params.push(month);
+  }
   const jarFilter = jarId === undefined
     ? ''
     : `AND (
@@ -404,7 +410,14 @@ const queryTransactions = (month: string, jarId?: string) => {
       OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?)
       )
     )`;
-  const params = jarId === undefined ? [month] : [month, jarId, jarId, jarId, jarId, jarId];
+  if (jarId !== undefined) params.push(jarId, jarId, jarId, jarId, jarId);
+  const accountFilter = accountId === undefined
+    ? ''
+    : `AND (
+      t.account_id = ? OR t.to_account_id = ?
+      OR EXISTS (SELECT 1 FROM postings p WHERE p.tx_id = t.id AND p.account_id = ?)
+    )`;
+  if (accountId !== undefined) params.push(accountId, accountId, accountId);
   return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id, t.to_jar_id,
     a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name,
     tj.name AS to_jar_name, c.name AS category_name,
@@ -420,12 +433,13 @@ const queryTransactions = (month: string, jarId?: string) => {
     LEFT JOIN jars tj ON tj.id = t.to_jar_id
     LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN jars d ON d.id = t.debt_jar_id
-    WHERE t.deleted = 0 AND substr(t.date, 1, 7) = ? ${jarFilter}
+    WHERE ${filters.join(' AND ')} ${jarFilter} ${accountFilter}
     ORDER BY t.date DESC, t.rowid DESC`, params);
 };
 
 export const transactions = (month: string) => queryTransactions(month);
 export const transactionsForJar = (month: string, jarId: string) => queryTransactions(month, jarId);
+export const transactionsForAccount = (accountId: string) => queryTransactions(undefined, undefined, accountId);
 
 export function debtHistory(jarId: string) {
   if (!one<{ id: string }>('SELECT id FROM jars WHERE id = ? AND is_debt = 1', [jarId])) {
