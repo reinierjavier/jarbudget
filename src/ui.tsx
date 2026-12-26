@@ -196,6 +196,27 @@ export function Row({ left, right }: { left: ReactNode; right?: ReactNode }) {
   );
 }
 
+export function FundingProgress({ funded, target }: { funded: number; target: number }) {
+  const c = useC();
+  const percentage = target > 0 ? Math.round((funded / target) * 100) : 0;
+  const progress = Math.min(100, Math.max(0, percentage));
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${percentage}% funded`}
+        accessibilityValue={{ min: 0, max: 100, now: progress }}
+        style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.div, overflow: 'hidden' }}
+      >
+        <View style={{ width: `${progress}%`, height: '100%', backgroundColor: c.accent }} />
+      </View>
+      <Txt sub style={{ width: 82, fontSize: 13, textAlign: 'right', fontVariant: ['tabular-nums'] }}>
+        {`${percentage}% Funded`}
+      </Txt>
+    </View>
+  );
+}
+
 export function Btn({ label, onPress, ghost, small }: { label: string; onPress: () => void; ghost?: boolean; small?: boolean }) {
   const c = useC();
   return (
