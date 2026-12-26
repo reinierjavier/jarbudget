@@ -115,22 +115,18 @@ export default function Budget() {
       {exps.length === 0 && <Empty text="No expenses this month." />}
       {view === 'date' && days.map(([date, rows]) => (
         <View key={date}>
-          <Txt sub style={{ fontSize: 13, marginVertical: 4 }}>{dayLabel(date)}</Txt>
-          <Card style={{ padding: 0, marginBottom: 6, overflow: 'hidden' }}>
-            {rows.map((t) => <TxRow key={t.id} t={t} singleLine grouped />)}
-          </Card>
+          <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
+          {rows.map((t) => <TxRow key={t.id} t={t} singleLine standardSpacing />)}
         </View>
       ))}
       {view === 'category' &&
         groups.map((g) => (
           <View key={g.name}>
             <Row
-              left={<Txt sub style={{ fontSize: 13, marginVertical: 4 }}>{g.name}</Txt>}
-              right={<Txt sub style={{ fontSize: 13 }}>{formatAmount(g.total)}</Txt>}
+              left={<Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{g.name}</Txt>}
+              right={<Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{formatAmount(g.total)}</Txt>}
             />
-            <Card style={{ padding: 0, marginBottom: 6, overflow: 'hidden' }}>
-              {g.rows.map((t) => <TxRow key={t.id} t={t} singleLine dayOnly grouped />)}
-            </Card>
+            {g.rows.map((t) => <TxRow key={t.id} t={t} singleLine dayOnly standardSpacing />)}
           </View>
         ))}
     </Screen>

@@ -328,7 +328,7 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
-export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false, hideExpenseAccount = false, jarContextId }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean; hideExpenseAccount?: boolean; jarContextId?: string }) {
+export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false, hideExpenseAccount = false, standardSpacing = false, jarContextId }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean; hideExpenseAccount?: boolean; standardSpacing?: boolean; jarContextId?: string }) {
   const { valuesHidden } = usePrivacy();
   const c = useC();
   const transferDetail = t.kind === 'transfer' && t.account_name && t.to_account_name
@@ -396,8 +396,8 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
         style={{
           borderRadius: grouped || aligned ? 0 : 14,
           backgroundColor: grouped || aligned ? 'transparent' : undefined,
-          padding: aligned ? 0 : grouped ? 4 : singleLine ? 4 : compact ? 8 : 14,
-          marginBottom: aligned ? 4 : grouped ? 0 : singleLine ? 2 : compact ? 4 : 8,
+          padding: standardSpacing ? 14 : aligned ? 0 : grouped ? 4 : singleLine ? 4 : compact ? 8 : 14,
+          marginBottom: standardSpacing ? 8 : aligned ? 4 : grouped ? 0 : singleLine ? 2 : compact ? 4 : 8,
         }}
       >
         <Row
