@@ -59,20 +59,24 @@ export default function JarDetails() {
             )}
           </Card>
 
-          <Txt bold style={{ marginVertical: 8 }}>Account balances</Txt>
-          {accountBalances.length === 0 ? (
-            <Empty text="No account balances in this JAR." />
-          ) : (
-            <Card style={{ paddingVertical: 8 }}>
-              {accountBalances.map((account) => (
-                <Row
-                  key={account.account_id}
-                  left={<Txt>{account.name}</Txt>}
-                  right={<Money value={account.amount} />}
-                />
-              ))}
-            </Card>
-          )}
+            {jar.is_debt !== 1 && (
+              <>
+                <Txt bold style={{ marginVertical: 8 }}>Account balances</Txt>
+                {accountBalances.length === 0 ? (
+                  <Empty text="No account balances in this JAR." />
+                ) : (
+                  <Card style={{ paddingVertical: 8 }}>
+                    {accountBalances.map((account) => (
+                      <Row
+                        key={account.account_id}
+                        left={<Txt>{account.name}</Txt>}
+                        right={<Money value={account.amount} />}
+                      />
+                    ))}
+                  </Card>
+                )}
+              </>
+            )}
 
           {jar.is_debt === 1 ? (
             <>
