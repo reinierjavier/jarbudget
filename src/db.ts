@@ -926,11 +926,9 @@ export function settleDebtTransactions(p: {
     const paymentId = insertTx({
       kind: netAmount > 0 ? 'debt_payment_out' : netAmount < 0 ? 'debt_payment_in' : 'debt_offset',
       date: p.date,
-      description: netAmount > 0
-        ? `Paid ${person.name}`
-        : netAmount < 0
-          ? `Received from ${person.name}`
-          : `Offset debts with ${person.name}`,
+      description: netAmount !== 0
+        ? `Debt settlement with ${person.name}`
+        : `Offset debts with ${person.name}`,
       amount,
       accountId: paymentAccountId,
       debtJarId: netAmount === 0 ? p.debtJarId : null,

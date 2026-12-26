@@ -324,7 +324,7 @@ export function MonthBar({ value, onChange }: { value: string; onChange: (m: str
 
 export const KIND_LABEL: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Transfer', opening: 'Opening balance',
-  card_payment: 'Card payment', debt_payment_out: 'Payment to person', debt_payment_in: 'Payment received',
+  card_payment: 'Card payment', debt_payment_out: 'Debt settlement', debt_payment_in: 'Debt settlement',
   debt_offset: 'Debt offset',
 };
 
@@ -360,7 +360,9 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
   ].filter(Boolean).join(' · ');
   const date = monthDay ? t.date.slice(5).replace('-', '/') : toDisplay(t.date);
   const subtitle = [hideDate ? null : date, detail || null].filter(Boolean).join(' · ');
-  const title = t.description || KIND_LABEL[t.kind];
+  const title = (t.kind === 'debt_payment_out' || t.kind === 'debt_payment_in') && t.debt_person_name
+    ? `Debt settlement with ${t.debt_person_name}`
+    : t.description || KIND_LABEL[t.kind];
   const jarTransferAmount = jarContextId && t.kind === 'allocation'
     ? jarContextId === t.jar_id
       ? -t.amount
