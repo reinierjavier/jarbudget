@@ -29,7 +29,7 @@ export default function Activity() {
   const shown = list.filter((t) => (
     type === 'all'
     || t.kind === type
-    || (type === 'debt' && (t.kind === 'debt_payment_out' || t.kind === 'debt_payment_in'))
+    || (type === 'debt' && (t.kind === 'debt_payment_out' || t.kind === 'debt_payment_in' || t.kind === 'debt_offset'))
   ) && matches(t, query));
   const income = shown.filter((t) => t.kind === 'income').reduce((s, t) => s + t.amount, 0);
   const spent = shown.filter((t) => t.kind === 'expense').reduce((s, t) => s + t.amount, 0);

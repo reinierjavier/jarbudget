@@ -325,6 +325,7 @@ export function MonthBar({ value, onChange }: { value: string; onChange: (m: str
 export const KIND_LABEL: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocation: 'Transfer', opening: 'Opening balance',
   card_payment: 'Card payment', debt_payment_out: 'Payment to person', debt_payment_in: 'Payment received',
+  debt_offset: 'Debt offset',
 };
 
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
@@ -351,7 +352,11 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     ),
     !jarContextId && !transferDetail && !jarTransferDetail && t.jar_name,
     t.category_name,
-    t.debt_person_name && `Debt · ${t.debt_person_name}`,
+    t.debt_person_name && (t.kind === 'expense'
+      ? t.paid_by_person === 1
+        ? `You owe ${t.debt_person_name}`
+        : `${t.debt_person_name} owes you`
+      : `Debt · ${t.debt_person_name}`),
   ].filter(Boolean).join(' · ');
   const date = monthDay ? t.date.slice(5).replace('-', '/') : toDisplay(t.date);
   const subtitle = [hideDate ? null : date, detail || null].filter(Boolean).join(' · ');
@@ -369,6 +374,8 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
       ? t.amount
       : t.kind === 'expense' || t.kind === 'debt_payment_out' ? -t.amount : 0;
   const unpaid = t.kind === 'expense' && t.unpaid_card_charge === 1;
+  const unpaidDebt = t.kind === 'expense' && t.unpaid_debt_transaction === 1;
+  const paidDebt = t.kind === 'expense' && t.paid_debt_transaction === 1;
   const run = (fn: () => void) => {
     try {
       fn();
@@ -379,18 +386,22 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
   const onPress = () => {
     const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
     if (t.kind === 'income' || t.kind === 'expense') {
-      buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${t.kind}?id=${t.id}`) });
+      if (!paidDebt) buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${t.kind}?id=${t.id}`) });
       buttons.push({ text: 'History', onPress: () => router.push(`/history?tx=${t.id}`) });
     }
-    buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
+    if (!paidDebt) buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
     buttons.push({ text: 'Close', style: 'cancel' });
-    Alert.alert(KIND_LABEL[t.kind], title, buttons);
+    Alert.alert(
+      KIND_LABEL[t.kind],
+      paidDebt ? 'Delete the debt payment to unlock this transaction.' : title,
+      buttons,
+    );
   };
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${title}${unpaid ? ', unpaid card charge' : ''}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
+      accessibilityLabel={`${title}${unpaid ? ', unpaid card charge' : ''}${unpaidDebt ? ', unpaid debt transaction' : ''}, ${maskable && valuesHidden ? 'hidden amount' : fmt(t.amount)}`}
     >
       <Card
         style={{
@@ -432,6 +443,7 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
           }
           right={
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {unpaidDebt && <Txt style={{ color: c.neg, fontSize: 12, fontWeight: '600' }}>Unpaid</Txt>}
               {unpaid && (
                 <Ionicons
                   name="alert-circle-outline"

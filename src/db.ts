@@ -114,6 +114,15 @@ const migrations: { version: number; up: () => void }[] = [
     version: 4,
     up: seedInitialBudgetData,
   },
+  {
+    version: 5,
+    up: () => {
+      if (!hasColumn('transactions', 'debt_paid_tx_id')) {
+        db.execSync('ALTER TABLE transactions ADD COLUMN debt_paid_tx_id TEXT');
+      }
+      db.execSync('CREATE INDEX IF NOT EXISTS transactions_debt_paid ON transactions (debt_paid_tx_id)');
+    },
+  },
 ];
 
 const appliedVersion = db.getFirstSync<{ version: number | null }>(
@@ -138,7 +147,13 @@ export type Part = { jar_id: string; name: string; amount: number; is_debt: numb
 export type Category = { id: string; name: string; budget: number | null; spent: number };
 export type Card = { id: string; name: string; due_day: number; unpaid: number };
 export type Charge = { id: string; date: string; description: string; amount: number; jar_id: string; jar_name: string; debt_jar_id: string | null };
-export type DebtPerson = { id: string; name: string; balance: number; unpaid_card_charges: number; is_archived: number };
+export type DebtTransaction = {
+  id: string; date: string; description: string; amount: number; direction: 'sent' | 'received';
+};
+export type DebtPerson = {
+  id: string; name: string; balance: number; unpaid_card_charges: number;
+  unpaid_debt_transactions: number; is_archived: number;
+};
 export type DebtTotals = { owed_to_you: number; you_owe: number };
 export type DebtHistoryEntry = {
   id: string;
@@ -148,15 +163,19 @@ export type DebtHistoryEntry = {
   amount: number;
   balance_change: number;
   unpaid_card_charge: number;
+  unpaid_debt_transaction: number;
+  paid_debt_transaction: number;
   paid_card_charge: number;
   account_name: string | null;
   card_name: string | null;
 };
 export type Tx = {
   id: string; kind: string; date: string; description: string; amount: number; jar_id: string | null;
+  paid_by_person: number;
   account_name: string | null; card_name: string | null; to_account_name: string | null; jar_name: string | null;
   to_jar_id: string | null; to_jar_name: string | null;
   category_name: string | null; debt_person_name: string | null; unpaid_card_charge: number;
+  unpaid_debt_transaction: number; paid_debt_transaction: number;
 };
 export type TxDetail = {
   id: string; kind: string; date: string; description: string; amount: number;
@@ -249,8 +268,18 @@ function postDebt(txId: string, jarId: string, amount: number) {
 
 // A paid card charge is locked until its card payment is deleted.
 function assertUnpaid(id: string) {
-  const row = one<{ paid: string | null }>('SELECT paid_tx_id AS paid FROM transactions WHERE id = ?', [id]);
-  if (row?.paid) throw new Error('This charge is already paid. Delete the card payment to change it.');
+  const row = one<{ kind: string; cardPayment: string | null; debtPayment: string | null }>(
+    'SELECT kind, paid_tx_id AS cardPayment, debt_paid_tx_id AS debtPayment FROM transactions WHERE id = ?',
+    [id],
+  );
+  if (row?.cardPayment) throw new Error('This charge is already paid. Delete the card payment to change it.');
+  if (row?.debtPayment) throw new Error('This debt transaction is already paid. Delete the debt payment to change it.');
+  if (row?.kind === 'card_payment' && one<{ id: string }>(
+    'SELECT id FROM transactions WHERE paid_tx_id = ? AND debt_paid_tx_id IS NOT NULL AND deleted = 0 LIMIT 1',
+    [id],
+  )) {
+    throw new Error('Delete the debt payment first to unlock the card charges.');
+  }
 }
 
 function assertDebtTransactionEditable(id: string) {
@@ -298,6 +327,9 @@ export const debtPeople = (month: string, includeArchived = false) =>
     COALESCE((SELECT SUM(t.amount) FROM transactions t
       WHERE (t.jar_id = j.id OR t.debt_jar_id = j.id) AND t.kind = 'expense' AND t.card_id IS NOT NULL
         AND t.paid_tx_id IS NULL AND t.deleted = 0), 0) AS unpaid_card_charges,
+    (SELECT COUNT(*) FROM transactions t
+      WHERE t.debt_jar_id = j.id AND t.kind = 'expense'
+        AND t.debt_paid_tx_id IS NULL AND t.deleted = 0) AS unpaid_debt_transactions,
     COALESCE((SELECT s.archived FROM jar_archive s
       WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) AS is_archived
     FROM jars j
@@ -350,6 +382,15 @@ export const unpaidCharges = (cardId: string) =>
     FROM transactions x LEFT JOIN jars j ON j.id = x.jar_id
     WHERE x.card_id = ? AND x.kind = 'expense' AND x.paid_tx_id IS NULL AND x.deleted = 0
     ORDER BY x.date, x.rowid`, [cardId]);
+
+export const unpaidDebtTransactions = (debtJarId: string) =>
+  db.getAllSync<DebtTransaction>(`SELECT x.id, x.date, x.description, x.amount,
+      CASE WHEN x.paid_by_person = 1 THEN 'sent' ELSE 'received' END AS direction
+    FROM transactions x
+    WHERE x.debt_jar_id = ? AND x.kind = 'expense'
+      AND x.debt_paid_tx_id IS NULL AND x.deleted = 0
+      AND (x.paid_by_person = 1 OR x.card_id IS NULL OR x.paid_tx_id IS NOT NULL)
+    ORDER BY x.date, x.rowid`, [debtJarId]);
 
 export function getTransaction(id: string): TxDetail | null {
   const t = one<Omit<TxDetail, 'allocations'>>(
@@ -419,10 +460,15 @@ const queryTransactions = (month?: string, jarId?: string, accountId?: string) =
     )`;
   if (accountId !== undefined) params.push(accountId, accountId, accountId);
   return db.getAllSync<Tx>(`SELECT t.id, t.kind, t.date, t.description, t.amount, t.jar_id, t.to_jar_id,
+    t.paid_by_person,
     a.name AS account_name, cr.name AS card_name, ta.name AS to_account_name, j.name AS jar_name,
     tj.name AS to_jar_name, c.name AS category_name,
     CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND t.paid_tx_id IS NULL
       THEN 1 ELSE 0 END AS unpaid_card_charge,
+    CASE WHEN t.kind = 'expense' AND t.debt_jar_id IS NOT NULL
+      AND t.debt_paid_tx_id IS NULL THEN 1 ELSE 0 END AS unpaid_debt_transaction,
+    CASE WHEN t.kind = 'expense' AND t.debt_jar_id IS NOT NULL
+      AND t.debt_paid_tx_id IS NOT NULL THEN 1 ELSE 0 END AS paid_debt_transaction,
     COALESCE(d.name, (SELECT GROUP_CONCAT(DISTINCT j2.name) FROM debt_postings dp JOIN jars j2 ON j2.id = dp.jar_id
       WHERE dp.tx_id = t.id)) AS debt_person_name
     FROM transactions t
@@ -461,6 +507,10 @@ export function debtHistory(jarId: string) {
       THEN t.amount ELSE 0 END AS unpaid_card_charge,
     CASE WHEN t.kind = 'expense' AND t.card_id IS NOT NULL AND (t.jar_id = ? OR t.debt_jar_id = ?) AND t.paid_tx_id IS NOT NULL
       THEN 1 ELSE 0 END AS paid_card_charge,
+    CASE WHEN t.kind = 'expense' AND t.debt_jar_id = ?
+      AND t.debt_paid_tx_id IS NULL THEN 1 ELSE 0 END AS unpaid_debt_transaction,
+    CASE WHEN t.kind = 'expense' AND t.debt_jar_id = ?
+      AND t.debt_paid_tx_id IS NOT NULL THEN 1 ELSE 0 END AS paid_debt_transaction,
     a.name AS account_name, c.name AS card_name
     FROM transactions t
     LEFT JOIN accounts a ON a.id = t.account_id
@@ -471,7 +521,7 @@ export function debtHistory(jarId: string) {
       OR EXISTS (SELECT 1 FROM debt_postings dp WHERE dp.tx_id = t.id AND dp.jar_id = ?)
     )
     ORDER BY t.date DESC, t.rowid DESC`,
-  [jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId]);
+  [jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId, jarId]);
 }
 
 // ---------- mutations (validated; throw Error with a user-facing message) ----------
@@ -654,6 +704,13 @@ export function archiveJar(jarId: string, month: string) {
       [jarId, jarId],
     )?.count ?? 0;
     if (unpaidCharges > 0) throw new Error('Resolve this person’s unpaid card charges before archiving.');
+    const unpaidDebtTransactions = one<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM transactions
+       WHERE debt_jar_id = ? AND kind = 'expense'
+         AND debt_paid_tx_id IS NULL AND deleted = 0`,
+      [jarId],
+    )?.count ?? 0;
+    if (unpaidDebtTransactions > 0) throw new Error('Resolve this person’s unpaid debt transactions before archiving.');
   }
 
   const currentBudgetJar = activeJars.find((item) => item.is_budget === 1);
@@ -829,29 +886,63 @@ export function payCard(p: { date: string; accountId: string; cardId: string; ch
   });
 }
 
-export function addDebtPayment(p: {
-  date: string; accountId: string; debtJarId: string; amount: number; direction: 'sent' | 'received';
+export function settleDebtTransactions(p: {
+  date: string; accountId: string | null; debtJarId: string; transactionIds: string[];
 }) {
-  if (p.amount <= 0) throw new Error('Enter an amount above zero.');
+  const ids = [...new Set(p.transactionIds)];
+  if (ids.length === 0 || ids.length !== p.transactionIds.length) {
+    throw new Error('Select one or more unpaid debt transactions.');
+  }
   if (!jars(p.date.slice(0, 7)).some((jar) => jar.id === p.debtJarId && jar.is_debt === 1)) {
     throw new Error('Choose an active Debt JAR.');
   }
-  if (!one<{ id: string }>('SELECT id FROM accounts WHERE id = ?', [p.accountId])) {
-    throw new Error('Choose an active account.');
+  const person = one<{ name: string; balance: number }>(`SELECT j.name,
+    COALESCE((SELECT SUM(x.amount) FROM postings x WHERE x.jar_id = j.id), 0)
+      + COALESCE((SELECT SUM(x.amount) FROM debt_postings x WHERE x.jar_id = j.id), 0) AS balance
+    FROM jars j WHERE j.id = ? AND j.is_debt = 1`, [p.debtJarId]);
+  if (!person) throw new Error('This person no longer exists.');
+
+  const candidates = unpaidDebtTransactions(p.debtJarId);
+  const selected = candidates.filter((transaction) => ids.includes(transaction.id));
+  if (selected.length !== ids.length) {
+    throw new Error('Some selected debt transactions have already been paid or are not ready to settle.');
   }
-  const amount = p.direction === 'sent' ? -p.amount : p.amount;
-  const personName = one<{ name: string }>('SELECT name FROM jars WHERE id = ?', [p.debtJarId])?.name;
-  if (!personName) throw new Error('This person no longer exists.');
+  const netAmount = selected.reduce(
+    (sum, transaction) => sum + transaction.amount * (transaction.direction === 'sent' ? 1 : -1),
+    0,
+  );
+  const amount = Math.abs(netAmount);
+  const paymentAccountId = netAmount === 0 ? null : p.accountId;
+  if (netAmount !== 0) {
+    if (!paymentAccountId || !one<{ id: string }>('SELECT id FROM accounts WHERE id = ?', [paymentAccountId])) {
+      throw new Error('Choose an active account for the payment.');
+    }
+    if (Math.sign(netAmount) !== Math.sign(person.balance) || amount > Math.abs(person.balance)) {
+      throw new Error('The selected transactions exceed this person’s current balance. Review the unpaid transactions.');
+    }
+  }
+
   inTx(() => {
-    const t = insertTx({
-      kind: p.direction === 'sent' ? 'debt_payment_out' : 'debt_payment_in',
+    const paymentId = insertTx({
+      kind: netAmount > 0 ? 'debt_payment_out' : netAmount < 0 ? 'debt_payment_in' : 'debt_offset',
       date: p.date,
-      description: p.direction === 'sent' ? `Paid ${personName}` : `Received from ${personName}`,
-      amount: p.amount,
-      accountId: p.accountId,
+      description: netAmount > 0
+        ? `Paid ${person.name}`
+        : netAmount < 0
+          ? `Received from ${person.name}`
+          : `Offset debts with ${person.name}`,
+      amount,
+      accountId: paymentAccountId,
+      debtJarId: netAmount === 0 ? p.debtJarId : null,
     });
-    post(t, p.accountId, UNALLOC, amount);
-    postDebt(t, p.debtJarId, amount);
+    if (paymentAccountId) {
+      const balanceChange = netAmount > 0 ? -amount : amount;
+      post(paymentId, paymentAccountId, UNALLOC, balanceChange);
+      postDebt(paymentId, p.debtJarId, balanceChange);
+    }
+    selected.forEach((transaction) => {
+      db.runSync('UPDATE transactions SET debt_paid_tx_id = ? WHERE id = ?', [paymentId, transaction.id]);
+    });
   });
 }
 
@@ -889,6 +980,7 @@ export function deleteTransaction(id: string) {
     db.runSync('DELETE FROM postings WHERE tx_id = ?', [id]);
     db.runSync('DELETE FROM debt_postings WHERE tx_id = ?', [id]);
     db.runSync('UPDATE transactions SET paid_tx_id = NULL WHERE paid_tx_id = ?', [id]);
+    db.runSync('UPDATE transactions SET debt_paid_tx_id = NULL WHERE debt_paid_tx_id = ?', [id]);
     db.runSync('UPDATE transactions SET deleted = 1 WHERE id = ?', [id]);
   });
 }

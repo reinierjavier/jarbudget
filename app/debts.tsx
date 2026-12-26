@@ -13,6 +13,8 @@ import { Btn, Card, Empty, Field, KIND_LABEL, Money, MonthBar, Row, Screen, Txt,
 function DebtHistoryRow({ entry, readOnly = false }: { entry: DebtHistoryEntry; readOnly?: boolean }) {
   const c = useC();
   const unpaid = entry.unpaid_card_charge > 0;
+  const unpaidDebt = entry.unpaid_debt_transaction === 1;
+  const paidDebt = entry.paid_debt_transaction === 1;
   const paidCardCharge = entry.paid_card_charge === 1;
   const title = unpaid
     ? `${entry.description || 'Card charge'} · On card, not yet paid`
@@ -28,10 +30,10 @@ function DebtHistoryRow({ entry, readOnly = false }: { entry: DebtHistoryEntry; 
 
   const openActions = () => {
     const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
-    if (!readOnly && !paidCardCharge && (entry.kind === 'income' || entry.kind === 'expense')) {
+    if (!readOnly && !paidCardCharge && !paidDebt && (entry.kind === 'income' || entry.kind === 'expense')) {
       buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${entry.kind}?id=${entry.id}`) });
     }
-    if (!readOnly && !paidCardCharge) {
+    if (!readOnly && !paidCardCharge && !paidDebt) {
       buttons.push({
         text: 'Delete',
         style: 'destructive',
@@ -48,7 +50,8 @@ function DebtHistoryRow({ entry, readOnly = false }: { entry: DebtHistoryEntry; 
     Alert.alert(
       title,
       readOnly ? 'Restore this person before editing or deleting their transactions.'
-        : paidCardCharge ? 'Delete the card payment to unlock this charge.' : subtitle,
+        : paidDebt ? 'Delete the debt payment to unlock this transaction.'
+          : paidCardCharge ? 'Delete the card payment to unlock this charge.' : subtitle,
       buttons,
     );
   };
@@ -65,6 +68,7 @@ function DebtHistoryRow({ entry, readOnly = false }: { entry: DebtHistoryEntry; 
           <View>
             <Txt>{title}</Txt>
             <Txt sub style={{ fontSize: 12 }}>{subtitle}</Txt>
+            {unpaidDebt && <Txt style={{ color: c.neg, fontSize: 12, fontWeight: '600' }}>Unpaid</Txt>}
           </View>
         )}
         right={unpaid || paidCardCharge
@@ -80,6 +84,7 @@ function positionLabel(person: DebtPerson) {
   if (person.balance < 0) return `${person.name} owes you`;
   if (person.balance > 0) return `You owe ${person.name}`;
   if (person.unpaid_card_charges > 0) return 'No paid balance';
+  if (person.unpaid_debt_transactions > 0) return 'Unpaid transactions';
   return 'Settled';
 }
 
@@ -141,7 +146,7 @@ export default function Debts() {
   };
 
   const renderPerson = (person: DebtPerson, archived = false) => {
-    const settled = person.balance === 0 && person.unpaid_card_charges === 0;
+    const settled = person.balance === 0 && person.unpaid_card_charges === 0 && person.unpaid_debt_transactions === 0;
     return (
       <Card key={person.id} style={{ marginBottom: 8 }}>
         <Pressable
@@ -181,23 +186,23 @@ export default function Debts() {
                 </View>
               ) : <Txt sub style={{ flex: 1, fontSize: 12, textAlign: 'center' }}>Settle to archive</Txt>}
             </View>
+            {!archived && (person.balance !== 0 || person.unpaid_debt_transactions > 0) && (
+              <Btn
+                label="Settle payment"
+                small
+                ghost
+                onPress={() => router.push(`/new/debt-payment?person=${encodeURIComponent(person.id)}`)}
+              />
+            )}
             {!archived && !settled && (
               <Txt sub style={{ fontSize: 12, marginBottom: 8 }}>
                 A person can be archived after their balance is settled and unpaid card charges are resolved.
               </Txt>
             )}
             {!archived && (
-              <>
-                <Btn
-                  label="Record payment"
-                  small
-                  ghost
-                  onPress={() => router.push(`/new/debt-payment?person=${encodeURIComponent(person.id)}`)}
-                />
-                <Txt sub style={{ fontSize: 12, marginTop: 6, marginBottom: 8 }}>
-                  To record an expense, use Add Expense and select this person under Debt person.
-                </Txt>
-              </>
+              <Txt sub style={{ fontSize: 12, marginTop: 6, marginBottom: 8 }}>
+                To record an expense, use Add Expense and select this person under Debt person.
+              </Txt>
             )}
             <Txt bold style={{ marginBottom: 4 }}>History</Txt>
             {history.length > 0

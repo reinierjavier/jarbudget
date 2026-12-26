@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { accountPortions, debtPeople, jars, transactionsForJar, UNALLOC } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { dayLabel, fmt, thisMonth } from '../../src/money';
-import { Card, Empty, FundingProgress, MonthBar, Money, Row, Screen, Txt, TxRow, useC } from '../../src/ui';
+import { Btn, Card, Empty, FundingProgress, MonthBar, Money, Row, Screen, Txt, TxRow } from '../../src/ui';
 
 export default function JarDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -15,7 +15,6 @@ export default function JarDetails() {
   const accountBalances = useQuery(() => accountPortions(id), [id]);
   const transactionList = useQuery(() => transactionsForJar(month, id), [month, id]);
   const person = people.find((item) => item.id === id);
-  const c = useC();
 
   const days: Record<string, Tx[]> = {};
   transactionList.forEach((transaction) => {
@@ -77,14 +76,25 @@ export default function JarDetails() {
 
           {jar.is_debt === 1 ? (
             <>
-              <Pressable
-                onPress={() => router.push(`/debts?person=${encodeURIComponent(jar.id)}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`View ${jar.name} debt history`}
-                style={{ paddingVertical: 6 }}
-              >
-                <Txt style={{ color: c.accent, fontWeight: '600' }}>View debt history and manage person</Txt>
-              </Pressable>
+              <Txt bold style={{ marginVertical: 8 }}>Debt transactions</Txt>
+              {transactionList.length === 0 ? (
+                <Empty text="No transactions this month." />
+              ) : (
+                Object.entries(days).map(([date, rows]) => (
+                  <View key={date}>
+                    <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
+                    {rows.map((transaction) => (
+                      <TxRow key={transaction.id} t={transaction} hideDate shortTransfer jarContextId={jar.id} />
+                    ))}
+                  </View>
+                ))
+              )}
+              <Btn
+                label="Settle payment"
+                small
+                ghost
+                onPress={() => router.push(`/new/debt-payment?person=${encodeURIComponent(jar.id)}`)}
+              />
               <Txt sub style={{ fontSize: 13, marginTop: 0 }}>Unpaid card charges are not included in this balance.</Txt>
             </>
           ) : jar.is_budget === 1 ? (

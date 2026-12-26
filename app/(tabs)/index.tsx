@@ -17,17 +17,7 @@ export default function Home() {
         <Txt sub>Total household money</Txt>
         <Money value={total} big />
       </Card>
-      <Pressable
-        onPress={() => router.push('/debts')}
-        accessibilityRole="button"
-        accessibilityLabel={`Debt totals. Owed to you ${fmt(debts.owed_to_you)}; you owe ${fmt(debts.you_owe)}. Open debts.`}
-      >
-        <Card style={{ marginTop: 8 }}>
-          <Txt bold style={{ marginBottom: 6 }}>Debt totals</Txt>
-          <Row left={<Txt sub>Owed to you</Txt>} right={<Money value={debts.owed_to_you} />} />
-          <Row left={<Txt sub>You owe</Txt>} right={<Money value={debts.you_owe} />} />
-        </Card>
-      </Pressable>
+
 
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
       {accts.length === 0 ? (
@@ -46,6 +36,18 @@ export default function Home() {
           <Row key={j.id} left={<Txt>{j.name}</Txt>} right={<Money value={j.balance} />} />
         ))}
       </Card>
+
+      <Pressable
+        onPress={() => router.push('/debts')}
+        accessibilityRole="button"
+        accessibilityLabel={`Debt totals. Owed to you ${fmt(debts.owed_to_you)}; you owe ${fmt(debts.you_owe)}. Open debts.`}
+      >
+        <Card style={{ marginTop: 8 }}>
+          <Txt bold style={{ marginBottom: 6 }}>Debt totals</Txt>
+          <Row left={<Txt sub>Owed to you</Txt>} right={<Money value={debts.owed_to_you} />} />
+          <Row left={<Txt sub>You owe</Txt>} right={<Money value={debts.you_owe} />} />
+        </Card>
+      </Pressable>
     </Screen>
   );
 }

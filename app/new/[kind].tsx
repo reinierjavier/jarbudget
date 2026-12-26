@@ -3,8 +3,10 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
-  accounts, addAllocation, addDebtPayment, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
-  createDebtPerson, createJar, debtPeople, getTransaction, jars, payCard, portions, saveCategoryBudget, unpaidCharges,
+  accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
+  createDebtPerson, createJar, debtPeople, getTransaction, jars, payCard, portions, saveCategoryBudget,
+  settleDebtTransactions,
+  unpaidCharges, unpaidDebtTransactions,
   transactionSuggestions, updateExpense, updateIncome, UNALLOC,
 } from '../../src/db';
 import { useQuery } from '../../src/store';
@@ -195,7 +197,10 @@ export default function NewScreen() {
   const [card, setCard] = useState<string | null>(editing?.card_id ?? null);
   const [debtJarId, setDebtJarId] = useState<string | null>(editing?.debt_jar_id ?? (k === 'debt-payment' ? personParam ?? null : null));
   const [paidByPerson, setPaidByPerson] = useState(editing?.paid_by_person === 1);
-  const [debtDirection, setDebtDirection] = useState<'sent' | 'received'>('sent');
+  const debtTransactions = useQuery(
+    () => (debtJarId ? unpaidDebtTransactions(debtJarId) : []),
+    [debtJarId],
+  );
   const [toAcct, setToAcct] = useState<string | null>(null);
   const [jar, setJar] = useState<string | null>(editing?.jar_id ?? null);
   const [toJar, setToJar] = useState<string | null>(null);
@@ -223,6 +228,14 @@ export default function NewScreen() {
   const selected = charges.filter((c) => picked[c.id] !== false);
   const selectedTotal = selected.reduce((s, c) => s + c.amount, 0);
   const allChargesSelected = charges.length > 0 && selected.length === charges.length;
+  const selectedDebtTransactions = debtTransactions.filter((transaction) => picked[transaction.id] !== false);
+  const youOweTransactions = debtTransactions.filter((transaction) => transaction.direction === 'sent');
+  const theyOweTransactions = debtTransactions.filter((transaction) => transaction.direction === 'received');
+  const selectedDebtNet = selectedDebtTransactions.reduce(
+    (sum, transaction) => sum + transaction.amount * (transaction.direction === 'sent' ? 1 : -1),
+    0,
+  );
+  const selectedDebtPayment = Math.abs(selectedDebtNet);
 
   const debtPersonChoices = allDebtPeople
     .filter((person) => person.is_archived !== 1 || person.id === editing?.debt_jar_id)
@@ -230,6 +243,7 @@ export default function NewScreen() {
   const activeDebtPersonChoices = allDebtPeople
     .filter((person) => person.is_archived !== 1)
     .map((person) => ({ id: person.id, name: person.name }));
+  const selectedDebtPerson = debtPersonChoices.find((person) => person.id === debtJarId);
 
   // The selected source determines whether the household or another person paid.
   const sourceItems = [
@@ -319,9 +333,13 @@ export default function NewScreen() {
           payCard({ date: iso!, accountId: acct!, cardId: cardParam!, chargeIds: selected.map((c) => c.id) });
         } else if (k === 'debt-payment') {
           need(debtJarId, 'Choose the person this payment is for.');
-          need(acct, debtDirection === 'sent' ? 'Choose the account to pay from.' : 'Choose the account that received the payment.');
-          addDebtPayment({
-            date: iso!, accountId: acct!, debtJarId: debtJarId!, amount: money(amount), direction: debtDirection,
+          need(selectedDebtTransactions.length > 0, 'Select at least one unpaid debt transaction.');
+          if (selectedDebtNet !== 0) {
+            need(acct, selectedDebtNet > 0 ? 'Choose the account to pay from.' : 'Choose the account that received the payment.');
+          }
+          settleDebtTransactions({
+            date: iso!, accountId: selectedDebtNet === 0 ? null : acct, debtJarId: debtJarId!,
+            transactionIds: selectedDebtTransactions.map((transaction) => transaction.id),
           });
         } else if (k === 'income') {
           need(acct, 'Choose the account that received the money.');
@@ -388,7 +406,54 @@ export default function NewScreen() {
       setDatePickerOpen(true);
     }
   };
-  const showAmount = !['card', 'debt', 'pay-card'].includes(k) && !(k === 'account' && accountType === 'card');
+  const showAmount = !['card', 'debt', 'pay-card', 'debt-payment'].includes(k)
+    && !(k === 'account' && accountType === 'card');
+  const renderDebtGroup = (title: string, emptyText: string, transactions: typeof debtTransactions) => {
+    const selectedInGroup = transactions.filter((transaction) => picked[transaction.id] !== false);
+    const allSelected = transactions.length > 0 && selectedInGroup.length === transactions.length;
+    const total = selectedInGroup.reduce((sum, transaction) => sum + transaction.amount, 0);
+    return (
+      <View style={{ marginTop: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <Pressable
+            onPress={() => setPicked((previous) => ({
+              ...previous,
+              ...Object.fromEntries(transactions.map((transaction) => [transaction.id, !allSelected])),
+            }))}
+            disabled={transactions.length === 0}
+            accessibilityRole="checkbox"
+            accessibilityLabel={`${allSelected ? 'Unselect all' : 'Select all'}: ${title}`}
+            accessibilityState={{ checked: allSelected, disabled: transactions.length === 0 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}
+          >
+            <CheckboxMark checked={allSelected} color={palette.accent} onAccent={palette.onAccent} />
+            <Txt bold>{title}</Txt>
+          </Pressable>
+          <Txt sub>{fmt(total)}</Txt>
+        </View>
+        <View style={{ height: 1, backgroundColor: palette.div, marginBottom: 4 }} />
+        {transactions.length === 0
+          ? <Txt sub style={{ fontSize: 13 }}>{emptyText}</Txt>
+          : transactions.map((transaction) => {
+            const checked = picked[transaction.id] !== false;
+            const fullDate = toDisplay(transaction.date);
+            return (
+              <ChargeCheckbox
+                key={transaction.id}
+                date={fullDate.slice(0, 5)}
+                description={transaction.description || 'Debt transaction'}
+                amount={fmt(transaction.amount)}
+                accessibilityLabel={`${fullDate} ${transaction.description || 'Debt transaction'} ${fmt(transaction.amount)}`}
+                checked={checked}
+                onPress={() => setPicked((previous) => ({ ...previous, [transaction.id]: !checked }))}
+                color={palette.accent}
+                onAccent={palette.onAccent}
+              />
+            );
+          })}
+      </View>
+    );
+  };
 
   return (
     <Screen>
@@ -599,17 +664,36 @@ export default function NewScreen() {
         {k === 'debt-payment' && (
           <>
             <Pick label="Person" items={activeDebtPersonChoices} value={debtJarId} set={setDebtJarId} />
-            <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Who paid?</Txt>
-            <Chips>
-              <Chip label="I paid them" active={debtDirection === 'sent'} onPress={() => setDebtDirection('sent')} />
-              <Chip label="They paid me" active={debtDirection === 'received'} onPress={() => setDebtDirection('received')} />
-            </Chips>
-            <AccountDropdown
-              label={debtDirection === 'sent' ? 'Paid from account' : 'Received in account'}
-              items={accts}
-              value={acct}
-              onChange={setAcct}
-            />
+            {renderDebtGroup(
+              `You owe ${selectedDebtPerson?.name ?? 'them'}`,
+              'No unpaid expenses that you owe this person.',
+              youOweTransactions,
+            )}
+            {renderDebtGroup(
+              selectedDebtPerson ? `${selectedDebtPerson.name} owes you` : 'They owe you',
+              'No unpaid transactions that this person owes you. Pay any related credit card charges first.',
+              theyOweTransactions,
+            )}
+            <View style={{ marginTop: 14, marginBottom: 8 }}>
+              <Txt sub style={{ fontSize: 13 }}>Net settlement</Txt>
+              <Txt bold>
+                {selectedDebtTransactions.length === 0
+                  ? 'Select transactions to calculate the balance.'
+                  : selectedDebtNet > 0
+                    ? `You pay ${selectedDebtPerson?.name ?? 'them'} ${fmt(selectedDebtPayment)}`
+                    : selectedDebtNet < 0
+                      ? `${selectedDebtPerson?.name ?? 'They'} pay you ${fmt(selectedDebtPayment)}`
+                      : 'No payment due; the selected debts offset each other.'}
+              </Txt>
+            </View>
+            {selectedDebtNet !== 0 && (
+              <AccountDropdown
+                label={selectedDebtNet > 0 ? 'Paid from account' : 'Received in account'}
+                items={accts}
+                value={acct}
+                onChange={setAcct}
+              />
+            )}
           </>
         )}
         {k === 'transfer' && <AccountDropdown label="From account" items={accts} value={acct} onChange={setAcct} />}
@@ -689,7 +773,7 @@ export default function NewScreen() {
           </>
         )}
       </Card>
-      <Btn label="Save" onPress={save} />
+      <Btn label={k === 'debt-payment' ? 'Settle' : 'Save'} onPress={save} />
     </Screen>
   );
 }
