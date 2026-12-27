@@ -13,10 +13,22 @@ const INITIAL_EMERGENCY_JAR_ID = 'emergency-funds';
 const INITIAL_CATEGORIES = ['Electricity', 'Gas', 'Grocery', 'Internet', 'Water', 'Others'];
 
 function seedInitialCategory(name: string) {
+  const id = `initial-category-${name.toLowerCase()}`;
+  if (hasColumn('categories', 'sort_order')) {
+    const sortOrder = db.getFirstSync<{ next: number }>(
+      'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM categories',
+    )?.next ?? 0;
+    db.runSync(
+      `INSERT INTO categories (id, name, sort_order)
+       SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ? COLLATE NOCASE)`,
+      [id, name, sortOrder, name],
+    );
+    return;
+  }
   db.runSync(
     `INSERT INTO categories (id, name)
      SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ? COLLATE NOCASE)`,
-    [`initial-category-${name.toLowerCase()}`, name, name],
+    [id, name, name],
   );
 }
 
@@ -56,7 +68,7 @@ CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, so
 CREATE TABLE IF NOT EXISTS jars (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, is_budget INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS jar_targets (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER NOT NULL, cleared INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (jar_id, effective_month));
 CREATE TABLE IF NOT EXISTS jar_archive (jar_id TEXT NOT NULL, effective_month TEXT NOT NULL, archived INTEGER NOT NULL, PRIMARY KEY (jar_id, effective_month));
-CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS category_budgets (category_id TEXT NOT NULL, effective_month TEXT NOT NULL, amount INTEGER, PRIMARY KEY (category_id, effective_month));
 CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, name TEXT NOT NULL, due_day INTEGER NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL, account_id TEXT, to_account_id TEXT, jar_id TEXT, to_jar_id TEXT, category_id TEXT, deleted INTEGER NOT NULL DEFAULT 0);
@@ -146,6 +158,18 @@ const migrations: { version: number; up: () => void }[] = [
   {
     version: 7,
     up: () => seedInitialCategory('Internet'),
+  },
+  {
+    version: 8,
+    up: () => {
+      if (!hasColumn('categories', 'sort_order')) {
+        db.execSync('ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+      }
+      db.getAllSync<{ id: string }>('SELECT id FROM categories ORDER BY name COLLATE NOCASE, rowid')
+        .forEach(({ id }, sortOrder) => {
+          db.runSync('UPDATE categories SET sort_order = ? WHERE id = ?', [sortOrder, id]);
+        });
+    },
   },
 ];
 
@@ -390,7 +414,7 @@ export const categories = (month: string, jarId?: string | null) => {
   return db.getAllSync<Category>(`SELECT c.id, c.name,
     (SELECT b.amount FROM category_budgets b WHERE b.category_id = c.id AND b.effective_month <= ? ORDER BY b.effective_month DESC LIMIT 1) AS budget,
     COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.category_id = c.id AND x.kind = 'expense' AND x.deleted = 0 AND substr(x.date, 1, 7) = ? ${jarFilter}), 0) AS spent
-    FROM categories c ORDER BY c.name`, jarId === undefined ? [month, month] : [month, month, jarId]);
+    FROM categories c ORDER BY c.sort_order, c.rowid`, jarId === undefined ? [month, month] : [month, month, jarId]);
 };
 
 // Spending counts only for expenses charged to the budget JAR, on their purchase date (card or account).
@@ -619,6 +643,25 @@ export function reorderCards(orderedIds: string[]) {
   });
 }
 
+export function reorderCategories(orderedIds: string[]) {
+  const currentIds = db.getAllSync<{ id: string }>(
+    'SELECT id FROM categories ORDER BY sort_order, rowid',
+  ).map((category) => category.id);
+  if (
+    orderedIds.length !== currentIds.length
+    || new Set(orderedIds).size !== currentIds.length
+    || orderedIds.some((id) => !currentIds.includes(id))
+  ) {
+    throw new Error('The category order changed. Refresh and try again.');
+  }
+  if (orderedIds.every((id, index) => id === currentIds[index])) return;
+  inTx(() => {
+    orderedIds.forEach((id, sortOrder) => {
+      db.runSync('UPDATE categories SET sort_order = ? WHERE id = ?', [sortOrder, id]);
+    });
+  });
+}
+
 export function updateCardDetails(updates: { id: string; name: string; dueDay: number }[]) {
   for (const update of updates) {
     if (!update.name.trim()) throw new Error('Enter a name for each credit card.');
@@ -787,9 +830,59 @@ export function saveCategoryBudget(name: string, amount: number | null, month: s
     } else {
       const existing = one<{ id: string }>('SELECT id FROM categories WHERE name = ? COLLATE NOCASE', [name.trim()]);
       id = existing?.id ?? newId();
-      if (!existing) db.runSync('INSERT INTO categories (id, name) VALUES (?, ?)', [id, name.trim()]);
+      if (!existing) {
+        const sortOrder = one<{ next: number }>(
+          'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM categories',
+        )?.next ?? 0;
+        db.runSync(
+          'INSERT INTO categories (id, name, sort_order) VALUES (?, ?, ?)',
+          [id, name.trim(), sortOrder],
+        );
+      }
     }
     db.runSync('INSERT OR REPLACE INTO category_budgets (category_id, effective_month, amount) VALUES (?,?,?)', [id, month, amount]);
+  });
+}
+
+export function updateCategoryDetails(
+  updates: { id: string; name: string; budget: number | null }[],
+  month: string,
+) {
+  const existingCategories = db.getAllSync<{ id: string; name: string }>('SELECT id, name FROM categories');
+  const updateIds = new Set(updates.map((update) => update.id));
+  const names = new Set<string>();
+
+  if (updateIds.size !== updates.length) throw new Error('A category was included more than once.');
+  for (const update of updates) {
+    const name = update.name.trim();
+    if (!name) throw new Error('Enter a name for each category.');
+    if (!existingCategories.some((category) => category.id === update.id)) {
+      throw new Error('A category no longer exists.');
+    }
+    if (!Number.isSafeInteger(update.budget) && update.budget !== null) {
+      throw new Error('Enter a valid budget amount.');
+    }
+    if (update.budget !== null && update.budget < 0) throw new Error('Budget amounts cannot be negative.');
+
+    const normalizedName = name.toLowerCase();
+    if (names.has(normalizedName)) throw new Error('Category names must be unique.');
+    names.add(normalizedName);
+    if (existingCategories.some((category) => (
+      !updateIds.has(category.id) && category.name.toLowerCase() === normalizedName
+    ))) {
+      throw new Error('A category with this name already exists.');
+    }
+  }
+
+  if (updates.length === 0) return;
+  inTx(() => {
+    updates.forEach(({ id, name, budget }) => {
+      db.runSync('UPDATE categories SET name = ? WHERE id = ?', [name.trim(), id]);
+      db.runSync(
+        'INSERT OR REPLACE INTO category_budgets (category_id, effective_month, amount) VALUES (?, ?, ?)',
+        [id, month, budget],
+      );
+    });
   });
 }
 

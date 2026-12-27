@@ -11,7 +11,7 @@ export default function ManageSettings() {
         <Btn label="Manage accounts" onPress={() => router.push('/manage-accounts')} />
         <Btn label="Manage JARs" onPress={() => router.push('/manage-jars')} />
         <Btn label="Manage debts" onPress={() => router.push('/debts')} />
-        <Btn label="Manage categories" onPress={() => router.push('/categories')} />
+        <Btn label="Manage categories" onPress={() => router.push('/manage-categories')} />
       </Card>
     </Screen>
   );
