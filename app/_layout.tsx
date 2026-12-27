@@ -12,17 +12,18 @@ export default function Root() {
         headerTintColor: c.accent,
         headerTitleStyle: { color: c.text },
         contentStyle: { backgroundColor: c.bg },
+        headerBackTitle: 'Back',
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="new/[kind]" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="account/[id]" options={{ title: 'Account details' }} />
-      <Stack.Screen name="jar/[id]" options={{ title: 'JAR details' }} />
-      <Stack.Screen name="manage-jars" options={{ title: 'Manage JARs' }} />
-      <Stack.Screen name="manage-accounts" options={{ title: 'Manage accounts and cards' }} />
-      <Stack.Screen name="settings" options={{ title: 'Settings', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="account/[id]" options={{ title: 'Account details', headerBackTitle: 'Accounts' }} />
+      <Stack.Screen name="jar/[id]" options={{ title: 'JAR details', headerBackTitle: 'JARs' }} />
+      <Stack.Screen name="manage-jars" options={{ title: 'Manage JARs', headerBackTitle: 'Settings' }} />
+      <Stack.Screen name="manage-accounts" options={{ title: 'Manage accounts and cards', headerBackTitle: 'Settings' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="debts" options={{ title: 'Debts' }} />
-      <Stack.Screen name="categories" options={{ title: 'Categories' }} />
+      <Stack.Screen name="categories" options={{ title: 'Categories', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="history" options={{ title: 'Change history' }} />
     </Stack>
   );
