@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Stack } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { categories } from '../src/db';
 import { thisMonth } from '../src/money';
 import { deleteDictionaryEntry, DictionaryRow, loadDictionary, setDictionaryEntry } from '../src/quick-entry-db';
@@ -60,12 +61,13 @@ export default function ManageDictionary() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Quick entry rules' }} />
-      <Txt sub style={{ marginBottom: 8 }}>
+      <Txt sub style={{ fontSize: 14, lineHeight: 20, marginBottom: 16 }}>
         When a quick entry contains one of these words, the category is filled in for you.
         For example, “landers” → Grocery means “500 landers” is saved as Grocery.
       </Txt>
 
       <Card>
+        <Txt bold style={{ marginBottom: 12 }}>{editing ? 'Edit rule' : 'New rule'}</Txt>
         <Field
           label="Word or phrase"
           value={keyword}
@@ -74,7 +76,7 @@ export default function ManageDictionary() {
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Category</Txt>
+        <Txt sub style={{ fontSize: 13, marginBottom: 8 }}>Category</Txt>
         <Chips>
           {cats.map((cat) => (
             <Chip key={cat.id} label={cat.name} active={categoryId === cat.id} onPress={() => setCategoryId(cat.id)} />
@@ -84,23 +86,65 @@ export default function ManageDictionary() {
         {editing && <Btn ghost label="Cancel" onPress={reset} />}
       </Card>
 
-      <Txt bold style={{ marginVertical: 8 }}>Your rules</Txt>
+      <Txt sub style={{ fontSize: 13, fontWeight: '600', letterSpacing: 0.5, marginTop: 8, marginBottom: 8 }}>
+        {`YOUR RULES${rules.length ? ` (${rules.length})` : ''}`}
+      </Txt>
+
       {rules.length === 0 && <Empty text="No rules yet. Add one above." />}
-      {rules.map((row) => (
-        <Card key={row.keyword} style={{ padding: 12, marginBottom: 8 }}>
-          <Pressable onPress={() => edit(row)} accessibilityRole="button" accessibilityLabel={`Edit ${row.keyword}`}>
-            <Txt bold>{row.keyword}</Txt>
-            {row.categoryName ? (
-              <Txt sub style={{ fontSize: 13 }}>{`→ ${row.categoryName}`}</Txt>
-            ) : (
-              <Txt style={{ color: c.neg, fontSize: 13 }}>Category was removed. This rule is ignored.</Txt>
-            )}
-          </Pressable>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
-            <Btn small ghost label="Delete" onPress={() => remove(row)} />
-          </View>
-        </Card>
-      ))}
+
+      {rules.map((row) => {
+        const isEditing = editing === row.keyword;
+        return (
+          <Card
+            key={row.keyword}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingVertical: 12,
+              paddingLeft: 14,
+              paddingRight: 6,
+              marginBottom: 8,
+              borderWidth: 1,
+              borderColor: isEditing ? c.accent : 'transparent',
+            }}
+          >
+            <Pressable
+              onPress={() => edit(row)}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${row.keyword}`}
+              style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Txt bold>{row.keyword}</Txt>
+              {row.categoryName ? (
+                <Txt sub style={{ fontSize: 13, marginTop: 2 }}>
+                  {'→ '}
+                  <Txt style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>{row.categoryName}</Txt>
+                </Txt>
+              ) : (
+                <Txt style={{ color: c.neg, fontSize: 13, marginTop: 2 }}>Category was removed. This rule is ignored.</Txt>
+              )}
+            </Pressable>
+
+            <Pressable
+              onPress={() => remove(row)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${row.keyword}`}
+              style={({ pressed }) => ({
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginLeft: 8,
+                backgroundColor: pressed ? c.div : 'transparent',
+              })}
+            >
+              <Ionicons name="trash-outline" size={20} color={c.neg} />
+            </Pressable>
+          </Card>
+        );
+      })}
     </Screen>
   );
 }
