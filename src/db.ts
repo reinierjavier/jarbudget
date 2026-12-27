@@ -329,7 +329,8 @@ export const debtPeople = (month: string, includeArchived = false) =>
         AND t.paid_tx_id IS NULL AND t.deleted = 0), 0) AS unpaid_card_charges,
     (SELECT COUNT(*) FROM transactions t
       WHERE t.debt_jar_id = j.id AND t.kind = 'expense'
-        AND t.debt_paid_tx_id IS NULL AND t.deleted = 0) AS unpaid_debt_transactions,
+        AND t.debt_paid_tx_id IS NULL AND t.deleted = 0
+        AND (t.paid_by_person = 1 OR (t.card_id IS NOT NULL AND t.paid_tx_id IS NOT NULL))) AS unpaid_debt_transactions,
     COALESCE((SELECT s.archived FROM jar_archive s
       WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) AS is_archived
     FROM jars j
@@ -389,7 +390,7 @@ export const unpaidDebtTransactions = (debtJarId: string) =>
     FROM transactions x
     WHERE x.debt_jar_id = ? AND x.kind = 'expense'
       AND x.debt_paid_tx_id IS NULL AND x.deleted = 0
-      AND (x.paid_by_person = 1 OR x.card_id IS NULL OR x.paid_tx_id IS NOT NULL)
+      AND (x.paid_by_person = 1 OR (x.card_id IS NOT NULL AND x.paid_tx_id IS NOT NULL))
     ORDER BY x.date, x.rowid`, [debtJarId]);
 
 export function getTransaction(id: string): TxDetail | null {
@@ -707,7 +708,8 @@ export function archiveJar(jarId: string, month: string) {
     const unpaidDebtTransactions = one<{ count: number }>(
       `SELECT COUNT(*) AS count FROM transactions
        WHERE debt_jar_id = ? AND kind = 'expense'
-         AND debt_paid_tx_id IS NULL AND deleted = 0`,
+         AND debt_paid_tx_id IS NULL AND deleted = 0
+         AND (paid_by_person = 1 OR (card_id IS NOT NULL AND paid_tx_id IS NOT NULL))`,
       [jarId],
     )?.count ?? 0;
     if (unpaidDebtTransactions > 0) throw new Error('Resolve this person’s unpaid debt transactions before archiving.');
@@ -828,6 +830,9 @@ function checkExpense(e: ExpenseInput) {
     if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [e.jarId])?.is_debt === 1) {
       throw new Error('Choose a regular expense JAR, separate from the Debt JAR.');
     }
+    if (!e.paidByPerson && !e.cardId) {
+      throw new Error('Debt JARs take card charges or expenses paid by the person. Pay people back with Settle debts.');
+    }
   }
   if (e.categoryId && !one<{ is_budget: number }>('SELECT is_budget FROM jars WHERE id = ?', [e.jarId])?.is_budget) {
     throw new Error('Categories can only be used with the Budget JAR.');
@@ -916,9 +921,6 @@ export function settleDebtTransactions(p: {
   if (netAmount !== 0) {
     if (!paymentAccountId || !one<{ id: string }>('SELECT id FROM accounts WHERE id = ?', [paymentAccountId])) {
       throw new Error('Choose an active account for the payment.');
-    }
-    if (Math.sign(netAmount) !== Math.sign(person.balance) || amount > Math.abs(person.balance)) {
-      throw new Error('The selected transactions exceed this person’s current balance. Review the unpaid transactions.');
     }
   }
 
