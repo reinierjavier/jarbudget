@@ -58,7 +58,7 @@ function TabIcon({ name, color }: { name: string; color: string }) {
   if (name === 'budget') {
     return (
       <View style={{ width: 19, height: 19, borderWidth: 1.5, borderColor: color, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color, fontSize: 12, fontWeight: '600', lineHeight: 15 }}>$</Text>
+        <Text style={{ color, fontSize: 12, fontWeight: '600', lineHeight: 15 }}>₱</Text>
       </View>
     );
   }
