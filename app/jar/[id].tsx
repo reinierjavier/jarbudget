@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { View } from 'react-native';
-import { accountPortions, debtPeople, jars, transactionsForJar, UNALLOC } from '../../src/db';
+import { accountPortions, debtHistory, debtPeople, jars, transactionsForJar, UNALLOC } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
+import { DebtHistoryRow } from '../../src/debt-history-row';
 import { dayLabel, fmt, thisMonth } from '../../src/money';
 import { Btn, Card, Empty, FundingProgress, MonthBar, Money, Row, Screen, Txt, TxRow } from '../../src/ui';
 
@@ -14,6 +15,7 @@ export default function JarDetails() {
   const people = useQuery(() => debtPeople(month), [month]);
   const accountBalances = useQuery(() => accountPortions(id), [id]);
   const transactionList = useQuery(() => transactionsForJar(month, id), [month, id]);
+  const debtEntries = useQuery(() => (jar?.is_debt === 1 ? debtHistory(id) : []), [id, jar?.is_debt]);
   const person = people.find((item) => item.id === id);
 
   const days: Record<string, Tx[]> = {};
@@ -81,17 +83,14 @@ export default function JarDetails() {
           {jar.is_debt === 1 ? (
             <>
               <Txt bold style={{ marginVertical: 8 }}>Debt transactions</Txt>
-              {transactionList.length === 0 ? (
-                <Empty text="No transactions this month." />
+              {debtEntries.length === 0 ? (
+                <Empty text="No debt transactions yet." />
               ) : (
-                Object.entries(days).map(([date, rows]) => (
-                  <View key={date}>
-                    <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
-                    {rows.map((transaction) => (
-                      <TxRow key={transaction.id} t={transaction} hideDate shortTransfer jarContextId={jar.id} />
-                    ))}
-                  </View>
-                ))
+                <Card style={{ paddingVertical: 4 }}>
+                  {debtEntries.map((entry) => (
+                    <DebtHistoryRow key={entry.id} entry={entry} />
+                  ))}
+                </Card>
               )}
               <Btn
                 label="Settle payment"
