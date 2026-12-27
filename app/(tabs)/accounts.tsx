@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { accounts, cards } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { Card, Empty, Money, Row, Screen, Txt, useC } from '../../src/ui';
@@ -29,8 +30,18 @@ export default function Accounts() {
           accessibilityRole="button"
           accessibilityLabel={`View details for ${a.name}`}
         >
-          <Card style={{ padding: 8, marginBottom: 4 }}>
-            <Row left={<Txt bold>{a.name}</Txt>} right={<Money value={a.balance} />} />
+          <Card style={{ paddingVertical: 10, paddingHorizontal: 8, marginBottom: 6 }}>
+            <Row
+              left={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="wallet-outline" size={18} color={c.sub} />
+                  </View>
+                  <Txt bold>{a.name}</Txt>
+                </View>
+              }
+              right={<Money value={a.balance} />}
+            />
           </Card>
         </Pressable>
       ))}
@@ -45,7 +56,7 @@ export default function Accounts() {
           accessibilityRole="button"
           accessibilityLabel={`${card.name}, due day ${card.due_day}${card.unpaid > 0 ? ', tap to pay' : ''}`}
         >
-          <Card style={{ padding: 8, marginBottom: 4 }}>
+          <Card style={{ paddingVertical: 10, paddingHorizontal: 8, marginBottom: 6 }}>
             <Row
               left={
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
