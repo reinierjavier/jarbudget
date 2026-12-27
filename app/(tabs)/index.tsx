@@ -19,28 +19,32 @@ export default function Home() {
       </Card>
 
 
-      <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
-      {accts.length === 0 ? (
-        <Empty text="No accounts yet. Add your bank, e-wallet, or cash in the Accounts tab." />
-      ) : (
+      <Pressable onPress={() => router.navigate('/accounts')} accessibilityRole="button" accessibilityLabel="Open Accounts tab">
+        <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
+        {accts.length === 0 ? (
+          <Empty text="No accounts yet. Add your bank, e-wallet, or cash in the Accounts tab." />
+        ) : (
+          <Card style={{ gap: 8 }}>
+            {accts.map((a) => (
+              <Row key={a.id} left={<Txt>{a.name}</Txt>} right={<Money value={a.balance} />} />
+            ))}
+          </Card>
+        )}
+      </Pressable>
+
+      <Pressable onPress={() => router.navigate('/jars')} accessibilityRole="button" accessibilityLabel="Open JARs tab">
+        <Txt bold style={{ marginVertical: 8 }}>JARs</Txt>
         <Card style={{ gap: 8 }}>
-          {accts.map((a) => (
-            <Row key={a.id} left={<Txt>{a.name}</Txt>} right={<Money value={a.balance} />} />
+          {js.map((j) => (
+            <Row key={j.id} left={<Txt>{j.name}</Txt>} right={<Money value={j.balance} />} />
           ))}
         </Card>
-      )}
-
-      <Txt bold style={{ marginVertical: 8 }}>JARs</Txt>
-      <Card style={{ gap: 8 }}>
-        {js.map((j) => (
-          <Row key={j.id} left={<Txt>{j.name}</Txt>} right={<Money value={j.balance} />} />
-        ))}
-      </Card>
+      </Pressable>
 
       <Pressable
-        onPress={() => router.push('/debts')}
+        onPress={() => router.navigate('/jars')}
         accessibilityRole="button"
-        accessibilityLabel={`Debt totals. Owed to you ${fmt(debts.owed_to_you)}; you owe ${fmt(debts.you_owe)}. Open debts.`}
+        accessibilityLabel={`Debt totals. Owed to you ${fmt(debts.owed_to_you)}; you owe ${fmt(debts.you_owe)}. Open JARs tab.`}
       >
         <Card style={{ marginTop: 8 }}>
           <Txt bold style={{ marginBottom: 6 }}>Debt totals</Txt>
