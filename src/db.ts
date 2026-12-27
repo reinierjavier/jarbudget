@@ -10,7 +10,15 @@ export const db = SQLite.openDatabaseSync('household.db');
 export const UNALLOC = 'unallocated';
 const INITIAL_BUDGET_JAR_ID = 'monthly-expenses';
 const INITIAL_EMERGENCY_JAR_ID = 'emergency-funds';
-const INITIAL_CATEGORIES = ['Electricity', 'Gas', 'Grocery', 'Water', 'Others'];
+const INITIAL_CATEGORIES = ['Electricity', 'Gas', 'Grocery', 'Internet', 'Water', 'Others'];
+
+function seedInitialCategory(name: string) {
+  db.runSync(
+    `INSERT INTO categories (id, name)
+     SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = ? COLLATE NOCASE)`,
+    [`initial-category-${name.toLowerCase()}`, name, name],
+  );
+}
 
 function seedInitialEmergencyJar() {
   db.runSync(
@@ -36,8 +44,7 @@ function seedInitialBudgetData() {
   )?.count ?? 0;
   if (categoryCount === 0) {
     INITIAL_CATEGORIES.forEach((name) => {
-      const id = `initial-category-${name.toLowerCase()}`;
-      db.runSync('INSERT OR IGNORE INTO categories (id, name) VALUES (?, ?)', [id, name]);
+      seedInitialCategory(name);
     });
   }
   seedInitialEmergencyJar();
@@ -135,6 +142,10 @@ const migrations: { version: number; up: () => void }[] = [
   {
     version: 6,
     up: seedInitialEmergencyJar,
+  },
+  {
+    version: 7,
+    up: () => seedInitialCategory('Internet'),
   },
 ];
 
