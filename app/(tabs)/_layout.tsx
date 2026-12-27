@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useC, useTheme } from '../../src/ui';
+import { QuickEntrySheet } from '../../src/quick-entry-ui';
 
 const TABS: [string, string][] = [
   ['index', 'Home'],
@@ -15,6 +16,7 @@ const TABS: [string, string][] = [
 ];
 
 const ACTIONS = {
+  quick: { label: 'Quick entry', icon: 'flash-outline' as const, path: null },
   income: { label: 'Income', icon: 'add-circle-outline' as const, path: '/new/income' },
   expense: { label: 'Expense', icon: 'remove-circle-outline' as const, path: '/new/expense' },
   transfer: { label: 'Transfer', icon: 'swap-horizontal-outline' as const, path: '/new/transfer' },
@@ -23,6 +25,7 @@ const ACTIONS = {
 };
 
 const ACTION_COLORS = {
+  quick: { light: ['#EAF2EE', '#3F6E5C'], dark: ['#24352E', '#B5DCC9'] },
   income: { light: ['#E7F3EA', '#276443'], dark: ['#254A36', '#B4E2C1'] },
   expense: { light: ['#F8E9E7', '#963F36'], dark: ['#542D2B', '#F0B0A8'] },
   transfer: { light: ['#E8F0F8', '#315C85'], dark: ['#293F58', '#B5D2F2'] },
@@ -152,6 +155,7 @@ export default function TabsLayout() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const actions = ALL_ACTIONS;
 
   useEffect(() => {
@@ -215,7 +219,8 @@ export default function TabsLayout() {
                     key={key}
                     onPress={() => {
                       setMenuOpen(false);
-                      router.push(action.path);
+                      if (action.path) router.push(action.path);
+                      else setQuickOpen(true);
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={`Record ${action.label.toLowerCase()}`}
@@ -257,6 +262,7 @@ export default function TabsLayout() {
             <Ionicons name={menuOpen ? 'close' : 'add'} size={30} color={c.onAccent} />
           </Pressable>
         </View>
+        <QuickEntrySheet visible={quickOpen} onClose={() => setQuickOpen(false)} />
       </>
     </View>
   );

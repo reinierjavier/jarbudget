@@ -171,6 +171,17 @@ const migrations: { version: number; up: () => void }[] = [
         });
     },
   },
+  {
+    version: 9,
+    up: () => {
+      db.execSync(`
+        CREATE TABLE IF NOT EXISTS quick_entry_rules (
+          keyword TEXT PRIMARY KEY COLLATE NOCASE,
+          category_id TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 const appliedVersion = db.getFirstSync<{ version: number | null }>(
@@ -262,7 +273,7 @@ export function setSetting(key: string, value: string) {
 export function resetData() {
   db.execSync('BEGIN IMMEDIATE');
   try {
-    ['tx_history', 'debt_postings', 'postings', 'transactions', 'category_budgets', 'jar_targets',
+    ['tx_history', 'debt_postings', 'postings', 'transactions', 'category_budgets', 'jar_targets', 'quick_entry_rules',
       'jar_archive', 'cards', 'categories', 'accounts', 'jars'].forEach((table) => {
       db.execSync(`DELETE FROM ${table}`);
     });

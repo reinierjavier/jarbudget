@@ -27,6 +27,7 @@ export default function Root() {
       <Stack.Screen name="settings/data" options={{ title: 'Data', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="debts" options={{ title: 'Debts' }} />
       <Stack.Screen name="manage-categories" options={{ title: 'Manage categories', headerBackTitle: 'Settings' }} />
+      <Stack.Screen name="manage-dictionary" options={{ title: 'Quick entry rules', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="history" options={{ title: 'Change history' }} />
     </Stack>
   );
