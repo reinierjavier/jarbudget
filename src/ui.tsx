@@ -2,7 +2,8 @@ import { ReactNode, useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Alert, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle, useColorScheme, View, ViewStyle,
+  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle,
+  useColorScheme, View, ViewStyle,
 } from 'react-native';
 import { deleteTransaction, getSetting, setSetting, Tx } from './db';
 import { fmt, monthLabel, shiftMonth, toDisplay } from './money';
@@ -160,9 +161,20 @@ export function useC() {
 export function Screen({ children }: { children: ReactNode }) {
   const c = useC();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-      {children}
-    </ScrollView>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+    >
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
