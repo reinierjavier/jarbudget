@@ -9,7 +9,15 @@ import { thisMonth } from './money';
 export const db = SQLite.openDatabaseSync('household.db');
 export const UNALLOC = 'unallocated';
 const INITIAL_BUDGET_JAR_ID = 'monthly-expenses';
+const INITIAL_EMERGENCY_JAR_ID = 'emergency-funds';
 const INITIAL_CATEGORIES = ['Electricity', 'Gas', 'Grocery', 'Water', 'Others'];
+
+function seedInitialEmergencyJar() {
+  db.runSync(
+    'INSERT OR IGNORE INTO jars (id, name, type) VALUES (?, ?, ?)',
+    [INITIAL_EMERGENCY_JAR_ID, 'Emergency Funds', 'rollover'],
+  );
+}
 
 function seedInitialBudgetData() {
   const hasUserJar = db.getFirstSync<{ id: string }>(
@@ -32,6 +40,7 @@ function seedInitialBudgetData() {
       db.runSync('INSERT OR IGNORE INTO categories (id, name) VALUES (?, ?)', [id, name]);
     });
   }
+  seedInitialEmergencyJar();
 }
 
 db.execSync(`
@@ -122,6 +131,10 @@ const migrations: { version: number; up: () => void }[] = [
       }
       db.execSync('CREATE INDEX IF NOT EXISTS transactions_debt_paid ON transactions (debt_paid_tx_id)');
     },
+  },
+  {
+    version: 6,
+    up: seedInitialEmergencyJar,
   },
 ];
 

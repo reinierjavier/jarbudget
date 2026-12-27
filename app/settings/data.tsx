@@ -48,7 +48,7 @@ export default function DataSettings() {
   const reset = () =>
     Alert.alert(
       'Reset all data?',
-      'This clears all data on this device and restores the default Monthly Expenses JAR and categories. Transactions will be empty. Backup files and display preferences are kept.',
+      'This clears all data on this device and restores the default Monthly Expenses and Emergency Funds JARs and categories. Transactions will be empty. Backup files and display preferences are kept.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -57,7 +57,7 @@ export default function DataSettings() {
           onPress: () =>
             run(async () => {
               resetData();
-              setResetNote('Data reset. Monthly Expenses and the default categories are ready.');
+              setResetNote('Data reset. Monthly Expenses, Emergency Funds, and the default categories are ready.');
             }, 'Reset data'),
         },
       ],
