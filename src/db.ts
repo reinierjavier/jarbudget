@@ -192,7 +192,8 @@ export type Tx = {
 };
 export type TxDetail = {
   id: string; kind: string; date: string; description: string; amount: number;
-  account_id: string | null; card_id: string | null; jar_id: string | null; category_id: string | null;
+  account_id: string | null; to_account_id: string | null; card_id: string | null;
+  jar_id: string | null; to_jar_id: string | null; category_id: string | null;
   debt_jar_id: string | null; paid_by_person: number;
   allocations: { jar_id: string; amount: number }[];
 };
@@ -408,7 +409,8 @@ export const unpaidDebtTransactions = (debtJarId: string) =>
 
 export function getTransaction(id: string): TxDetail | null {
   const t = one<Omit<TxDetail, 'allocations'>>(
-    `SELECT id, kind, date, description, amount, account_id, card_id, jar_id, category_id, debt_jar_id, paid_by_person
+    `SELECT id, kind, date, description, amount, account_id, to_account_id, card_id, jar_id, to_jar_id,
+       category_id, debt_jar_id, paid_by_person
      FROM transactions WHERE id = ? AND deleted = 0`,
     [id],
   );
@@ -423,8 +425,9 @@ export function transactionSuggestions(kind: 'income' | 'expense', description: 
   const search = description.trim();
   if (search.length < 2) return [];
   const rows = db.getAllSync<Omit<TransactionSuggestion, 'allocations'>>(
-    `SELECT t.id, t.kind, t.date, t.description, t.amount, t.account_id, t.card_id, t.jar_id, t.category_id,
-      t.debt_jar_id, t.paid_by_person, a.name AS account_name, cr.name AS card_name, j.name AS jar_name,
+    `SELECT t.id, t.kind, t.date, t.description, t.amount, t.account_id, t.to_account_id, t.card_id,
+      t.jar_id, t.to_jar_id, t.category_id, t.debt_jar_id, t.paid_by_person,
+      a.name AS account_name, cr.name AS card_name, j.name AS jar_name,
       c.name AS category_name, d.name AS debt_person_name
      FROM transactions t
      LEFT JOIN accounts a ON a.id = t.account_id

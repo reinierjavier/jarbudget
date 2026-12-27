@@ -164,15 +164,17 @@ function ChargeCheckbox({
 }
 
 export default function NewScreen() {
-  const { kind = 'expense', month = thisMonth(), id, card: cardParam, person: personParam } =
-    useLocalSearchParams<{ kind: string; month?: string; id?: string; card?: string; person?: string }>();
+  const { kind = 'expense', month = thisMonth(), id, duplicate, card: cardParam, person: personParam } =
+    useLocalSearchParams<{ kind: string; month?: string; id?: string; duplicate?: string; card?: string; person?: string }>();
   const k = String(kind);
   const palette = useC();
   const editing = useMemo(() => (id ? getTransaction(id) : null), [id]);
+  const duplicated = useMemo(() => (duplicate ? getTransaction(duplicate) : null), [duplicate]);
+  const source = editing ?? duplicated;
 
   const accts = useQuery(() => accounts());
   const cardList = useQuery(() => cards());
-  const js = useQuery(() => jars(month), [month]);
+  const js = useQuery(() => jars(month, Boolean(duplicate)), [month, duplicate]);
   const allDebtPeople = useQuery(() => debtPeople(month, true), [month]);
   const cats = useQuery(() => categories(month), [month]);
   const categoryEditing = k === 'category' && id ? cats.find((category) => category.id === id) : undefined;
@@ -181,46 +183,50 @@ export default function NewScreen() {
   const [name, setName] = useState(categoryEditing?.name ?? '');
   const [dueDay, setDueDay] = useState('');
   const [accountType, setAccountType] = useState<'account' | 'card'>('account');
-  const [desc, setDesc] = useState(editing?.description ?? '');
+  const [desc, setDesc] = useState(source?.description ?? '');
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const suggestions = useQuery(
     () => (k === 'income' || k === 'expense' ? transactionSuggestions(k, desc, id) : []),
     [k, desc, id],
   );
   const [amount, setAmount] = useState(
-    editing ? toInput(editing.amount) : categoryEditing?.budget != null ? toInput(categoryEditing.budget) : '',
+    source ? toInput(source.amount) : categoryEditing?.budget != null ? toInput(categoryEditing.budget) : '',
   );
-  const [date, setDate] = useState(toDisplay(editing?.date ?? today()));
+  const [date, setDate] = useState(toDisplay(source?.date ?? today()));
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState(new Date());
-  const [acct, setAcct] = useState<string | null>(editing?.account_id ?? null);
-  const [card, setCard] = useState<string | null>(editing?.card_id ?? null);
-  const [debtJarId, setDebtJarId] = useState<string | null>(editing?.debt_jar_id ?? (k === 'debt-payment' ? personParam ?? null : null));
-  const [paidByPerson, setPaidByPerson] = useState(editing?.paid_by_person === 1);
+  const [acct, setAcct] = useState<string | null>(source?.account_id ?? null);
+  const [card, setCard] = useState<string | null>(source?.card_id ?? null);
+  const [debtJarId, setDebtJarId] = useState<string | null>(source?.debt_jar_id ?? (k === 'debt-payment' ? personParam ?? null : null));
+  const [paidByPerson, setPaidByPerson] = useState(source?.paid_by_person === 1);
   const debtTransactions = useQuery(
     () => (debtJarId ? unpaidDebtTransactions(debtJarId) : []),
     [debtJarId],
   );
-  const [toAcct, setToAcct] = useState<string | null>(null);
-  const [jar, setJar] = useState<string | null>(editing?.jar_id ?? null);
-  const [toJar, setToJar] = useState<string | null>(null);
-  const [cat, setCat] = useState<string | null>(editing?.category_id ?? null);
+  const [jar, setJar] = useState<string | null>(source?.jar_id ?? null);
+  const [toJar, setToJar] = useState<string | null>(source?.to_jar_id ?? null);
+  const [cat, setCat] = useState<string | null>(source?.category_id ?? null);
   const [type, setType] = useState<'rollover' | 'fixed'>('rollover');
   const [isBudget, setIsBudget] = useState(false);
   const [alloc, setAlloc] = useState<Record<string, string>>(
-    Object.fromEntries((editing?.allocations ?? []).map((a) => [a.jar_id, toInput(a.amount)])),
+    Object.fromEntries((source?.allocations ?? []).map((a) => [a.jar_id, toInput(a.amount)])),
   );
+  const [toAcct, setToAcct] = useState<string | null>(source?.to_account_id ?? null);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
 
   // JARs held in the selected account (used by transfer and move-money forms).
   const parts = useQuery(() => (acct ? portions(acct) : []), [acct]);
   const partChips = parts.filter((part) => part.is_debt !== 1)
     .map((p) => ({ id: p.jar_id, name: `${p.name} ${fmt(p.amount)}` }));
+  const sourceJar = source?.jar_id ? js.find((item) => item.id === source.jar_id) : undefined;
+  if (sourceJar && !partChips.some((item) => item.id === sourceJar.id)) {
+    partChips.push({ id: sourceJar.id, name: `${sourceJar.name} ${fmt(0)}` });
+  }
   const jarChoices = js
-    .filter((j) => j.is_debt !== 1 || j.id === editing?.jar_id)
+    .filter((j) => j.is_debt !== 1 || j.id === source?.jar_id)
     .map((j) => ({ id: j.id, name: j.name }));
   const incomeJarChoices = js.filter((j) => j.id !== UNALLOC && (
-    j.is_debt !== 1 || editing?.allocations.some((allocation) => allocation.jar_id === j.id)
+    j.is_debt !== 1 || source?.allocations.some((allocation) => allocation.jar_id === j.id)
   ));
   const movableJarChoices = js.filter((j) => j.is_debt !== 1).map((j) => ({ id: j.id, name: j.name }));
   const chosenJar = js.find((j) => j.id === jar);
@@ -238,7 +244,7 @@ export default function NewScreen() {
   const selectedDebtPayment = Math.abs(selectedDebtNet);
 
   const debtPersonChoices = allDebtPeople
-    .filter((person) => person.is_archived !== 1 || person.id === editing?.debt_jar_id)
+    .filter((person) => person.is_archived !== 1 || person.id === source?.debt_jar_id)
     .map((person) => ({ id: person.id, name: person.name }));
   const activeDebtPersonChoices = allDebtPeople
     .filter((person) => person.is_archived !== 1)
@@ -314,6 +320,7 @@ export default function NewScreen() {
 
   const save = () => {
     try {
+      need(!duplicate || duplicated, 'This transaction is no longer available to duplicate.');
       const iso = parseDate(date);
       if (k === 'account') {
         if (accountType === 'card') createCard(name, Number(dueDay));
@@ -457,7 +464,7 @@ export default function NewScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: id ? `Edit ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
+      <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
       <Card>
         {k === 'account' && (
           <View style={{ marginBottom: 12 }}>
@@ -773,7 +780,8 @@ export default function NewScreen() {
           </>
         )}
       </Card>
-      <Btn label={k === 'debt-payment' ? 'Settle' : 'Save'} onPress={save} />
+      <Btn label={duplicate ? 'Save duplicate' : k === 'debt-payment' ? 'Settle' : 'Save'} onPress={save} />
+      {duplicate && <Btn label="Cancel" ghost onPress={() => router.back()} />}
     </Screen>
   );
 }

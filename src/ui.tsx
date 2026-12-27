@@ -387,15 +387,25 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
   };
   const onPress = () => {
     const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
+    if (['income', 'expense', 'transfer', 'allocation'].includes(t.kind)) {
+      const duplicateKind = t.kind === 'allocation' ? 'allocate' : t.kind;
+      buttons.push({
+        text: 'Duplicate',
+        onPress: () => router.push(`/new/${duplicateKind}?duplicate=${t.id}&month=${t.date.slice(0, 7)}`),
+      });
+    }
     if (t.kind === 'income' || t.kind === 'expense') {
       if (!paidDebt) buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${t.kind}?id=${t.id}`) });
+      if (!paidDebt) buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
       buttons.push({ text: 'History', onPress: () => router.push(`/history?tx=${t.id}`) });
     }
-    if (!paidDebt) buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
+    if (t.kind !== 'income' && t.kind !== 'expense' && !paidDebt) {
+      buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
+    }
     buttons.push({ text: 'Close', style: 'cancel' });
     Alert.alert(
       KIND_LABEL[t.kind],
-      paidDebt ? 'Delete the debt payment to unlock this transaction.' : title,
+      paidDebt ? 'This expense has been settled. Duplicate it or delete the debt payment to unlock editing.' : title,
       buttons,
     );
   };
