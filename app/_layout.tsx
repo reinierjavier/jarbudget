@@ -22,6 +22,9 @@ export default function Root() {
       <Stack.Screen name="manage-jars" options={{ title: 'Manage JARs', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="manage-accounts" options={{ title: 'Manage accounts and cards', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="settings/appearance" options={{ title: 'Appearance', headerBackTitle: 'Settings' }} />
+      <Stack.Screen name="settings/manage" options={{ title: 'Manage', headerBackTitle: 'Settings' }} />
+      <Stack.Screen name="settings/data" options={{ title: 'Data', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="debts" options={{ title: 'Debts' }} />
       <Stack.Screen name="categories" options={{ title: 'Categories', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="history" options={{ title: 'Change history' }} />
