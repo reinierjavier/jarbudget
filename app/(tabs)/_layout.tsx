@@ -35,9 +35,18 @@ const ACTION_COLORS = {
 
 const ALL_ACTIONS = Object.keys(ACTIONS) as (keyof typeof ACTIONS)[];
 
-// Height of the floating tab island, plus the gap between it and the screen edge.
+// Floating island geometry.
 const ISLAND_HEIGHT = 60;
 const ISLAND_BOTTOM_GAP = 12;
+const ISLAND_PADDING = 8;
+const TAB_WIDTH = 58;
+const ISLAND_WIDTH = TABS.length * TAB_WIDTH + ISLAND_PADDING * 2;
+
+// The + button sits on the same row as the island, outside of it.
+const ACTION_SIZE = 56;
+const ACTION_GAP = 8;
+// Wide enough that every action label stays on one line.
+const MENU_WIDTH = 260;
 
 function TabIcon({ name, color }: { name: string; color: string }) {
   if (name === 'index') {
@@ -87,6 +96,8 @@ function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTa
         right: 0,
         bottom: insets.bottom + ISLAND_BOTTOM_GAP,
         alignItems: 'center',
+        // Reserve room for the + button so the island stays centred within the row.
+        paddingRight: ACTION_SIZE + ACTION_GAP,
       }}
     >
       <View
@@ -94,9 +105,9 @@ function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTa
           flexDirection: 'row',
           alignItems: 'center',
           height: ISLAND_HEIGHT,
-          paddingHorizontal: 8,
+          paddingHorizontal: ISLAND_PADDING,
           borderRadius: 32,
-          backgroundColor: `${c.surface}80`,
+          backgroundColor: `${c.surface}BF`, // ~75% opacity
           shadowColor: '#000',
           shadowOpacity: 0.18,
           shadowRadius: 16,
@@ -130,17 +141,19 @@ function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTa
                 emitter.emit({ type: 'tabLongPress', target: route.key });
               }}
               style={({ pressed }) => ({
-                width: 72,
+                width: TAB_WIDTH,
                 height: 56,
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 2,
+                gap: 4,
                 borderRadius: 26,
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <TabIcon name={route.name} color={color} />
-              <Text style={{ fontSize: 11, fontWeight: '600', color }}>{title}</Text>
+              <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                <TabIcon name={route.name} color={color} />
+              </View>
+              <Text style={{ fontSize: 11, fontWeight: '600', lineHeight: 14, color }}>{title}</Text>
             </Pressable>
           );
         })}
@@ -199,68 +212,84 @@ export default function TabsLayout() {
             style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.14)' }}
           />
         )}
+        {/* Same row and bottom line as the island; the island is not wrapped by this. */}
         <View
           pointerEvents="box-none"
           style={{
             position: 'absolute',
-            right: 20,
-            // Sits above the floating island: island bottom + island height + breathing room.
-            bottom: insets.bottom + ISLAND_BOTTOM_GAP + ISLAND_HEIGHT + 12,
-            alignItems: 'flex-end',
+            left: 0,
+            right: 0,
+            bottom: insets.bottom + ISLAND_BOTTOM_GAP,
+            height: ISLAND_HEIGHT,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          {menuOpen && (
-            <View style={{ alignItems: 'flex-end', marginBottom: 12, gap: 10 }}>
-              {actions.map((key) => {
-                const action = ACTIONS[key];
-                const [backgroundColor, foregroundColor] = ACTION_COLORS[key][mode];
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => {
-                      setMenuOpen(false);
-                      if (action.path) router.push(action.path);
-                      else setQuickOpen(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Record ${action.label.toLowerCase()}`}
-                    style={({ pressed }) => ({
-                      height: 48,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 10,
-                      paddingHorizontal: 16,
-                      borderRadius: 24,
-                      backgroundColor,
-                      opacity: pressed ? 0.75 : 1,
-                      elevation: 4,
-                    })}
-                  >
-                    <Text style={{ color: foregroundColor, fontSize: 15, fontWeight: '600' }}>{action.label}</Text>
-                    <Ionicons name={action.icon} size={21} color={foregroundColor} />
-                  </Pressable>
-                );
+          <View pointerEvents="none" style={{ width: ISLAND_WIDTH, height: ISLAND_HEIGHT }} />
+          <View style={{ width: ACTION_SIZE, height: ACTION_SIZE, marginLeft: ACTION_GAP }}>
+            {menuOpen && (
+              <View
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  bottom: ACTION_SIZE + 12,
+                  width: MENU_WIDTH,
+                  alignItems: 'flex-end',
+                  gap: 10,
+                }}
+              >
+                {actions.map((key) => {
+                  const action = ACTIONS[key];
+                  const [backgroundColor, foregroundColor] = ACTION_COLORS[key][mode];
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => {
+                        setMenuOpen(false);
+                        if (action.path) router.push(action.path);
+                        else setQuickOpen(true);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Record ${action.label.toLowerCase()}`}
+                      style={({ pressed }) => ({
+                        height: 48,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        paddingHorizontal: 16,
+                        borderRadius: 24,
+                        backgroundColor,
+                        opacity: pressed ? 0.75 : 1,
+                        elevation: 4,
+                      })}
+                    >
+                      <Text numberOfLines={1} style={{ color: foregroundColor, fontSize: 15, fontWeight: '600' }}>{action.label}</Text>
+                      <Ionicons name={action.icon} size={21} color={foregroundColor} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <Pressable
+              onPress={() => setMenuOpen((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel={menuOpen ? 'Close transaction menu' : 'Record a transaction'}
+              accessibilityState={{ expanded: menuOpen }}
+              style={({ pressed }) => ({
+                width: ACTION_SIZE,
+                height: ACTION_SIZE,
+                borderRadius: 28,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: c.accent,
+                opacity: pressed ? 0.8 : 1,
+                elevation: 6,
               })}
-            </View>
-          )}
-          <Pressable
-            onPress={() => setMenuOpen((open) => !open)}
-            accessibilityRole="button"
-            accessibilityLabel={menuOpen ? 'Close transaction menu' : 'Record a transaction'}
-            accessibilityState={{ expanded: menuOpen }}
-            style={({ pressed }) => ({
-              width: 56,
-              height: 56,
-              borderRadius: 28,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: c.accent,
-              opacity: pressed ? 0.8 : 1,
-              elevation: 6,
-            })}
-          >
-            <Ionicons name={menuOpen ? 'close' : 'add'} size={30} color={c.onAccent} />
-          </Pressable>
+            >
+              <Ionicons name={menuOpen ? 'close' : 'add'} size={30} color={c.onAccent} />
+            </Pressable>
+          </View>
         </View>
         <QuickEntrySheet visible={quickOpen} onClose={() => setQuickOpen(false)} />
       </>
