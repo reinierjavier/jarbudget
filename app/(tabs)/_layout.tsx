@@ -33,7 +33,7 @@ const ACTION_COLORS = {
 const ALL_ACTIONS = Object.keys(ACTIONS) as (keyof typeof ACTIONS)[];
 
 // Height of the floating tab island, plus the gap between it and the screen edge.
-const ISLAND_HEIGHT = 68;
+const ISLAND_HEIGHT = 60;
 const ISLAND_BOTTOM_GAP = 12;
 
 function TabIcon({ name, color }: { name: string; color: string }) {
@@ -93,7 +93,7 @@ function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTa
           height: ISLAND_HEIGHT,
           paddingHorizontal: 8,
           borderRadius: 32,
-          backgroundColor: c.surface,
+          backgroundColor: `${c.surface}80`,
           shadowColor: '#000',
           shadowOpacity: 0.18,
           shadowRadius: 16,
@@ -127,7 +127,7 @@ function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTa
                 emitter.emit({ type: 'tabLongPress', target: route.key });
               }}
               style={({ pressed }) => ({
-                width: 68,
+                width: 72,
                 height: 56,
                 alignItems: 'center',
                 justifyContent: 'center',
