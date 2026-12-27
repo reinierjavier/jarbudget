@@ -29,17 +29,11 @@ const ACTION_COLORS = {
   debt: { light: ['#F8F1DF', '#79591D'], dark: ['#4A3B20', '#F0D28E'] },
 };
 
-const PAGE_ACTIONS: Record<string, (keyof typeof ACTIONS)[]> = {
-  '/': ['income', 'expense', 'transfer'],
-  '/accounts': ['income', 'expense', 'transfer', 'debt'],
-  '/jars': ['income', 'expense', 'move', 'debt'],
-  '/budget': ['expense'],
-  '/activity': ['income', 'expense', 'transfer', 'move', 'debt'],
-};
+const ALL_ACTIONS = Object.keys(ACTIONS) as (keyof typeof ACTIONS)[];
 
 function TabIcon({ name, color }: { name: string; color: ColorValue }) {
   if (name === 'index') {
-    return <Text style={{ color, fontSize: 24, lineHeight: 26 }}>⌂</Text>;
+    return <Ionicons name="home-outline" size={24} color={color} />;
   }
   if (name === 'accounts') {
     return (
@@ -78,7 +72,7 @@ export default function TabsLayout() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
-  const actions = PAGE_ACTIONS[pathname] ?? [];
+  const actions = ALL_ACTIONS;
 
   useEffect(() => {
     setMenuOpen(false);
@@ -117,8 +111,7 @@ export default function TabsLayout() {
           />
         ))}
       </Tabs>
-      {actions.length > 0 && (
-        <>
+      <>
           {menuOpen && (
             <Pressable
               onPress={() => setMenuOpen(false)}
@@ -183,8 +176,7 @@ export default function TabsLayout() {
               <Ionicons name={menuOpen ? 'close' : 'add'} size={30} color={c.onAccent} />
             </Pressable>
           </View>
-        </>
-      )}
+      </>
     </View>
   );
 }
