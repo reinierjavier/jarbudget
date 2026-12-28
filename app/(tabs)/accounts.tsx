@@ -8,7 +8,7 @@ import { Empty, Money, Screen, Txt, useC, usePrivacy } from '../../src/ui';
 
 const GAP = 12;
 const SCREEN_PADDING = 16;
-const TILE_HEIGHT = 156;
+const TILE_HEIGHT = 96;
 
 type TileProps = {
   color: AccountColor;
@@ -25,6 +25,7 @@ type TileProps = {
 // A colored, card-shaped tile. Two sit side by side in the grid.
 function Tile({ color, kind, name, amount, amountLabel, badge, width, onPress, accessibilityLabel }: TileProps) {
   const palette = ACCOUNT_COLORS[isAccountColor(color) ? color : DEFAULT_ACCOUNT_COLOR];
+  const c = useC();
   return (
     <Pressable
       onPress={onPress}
@@ -37,36 +38,37 @@ function Tile({ color, kind, name, amount, amountLabel, badge, width, onPress, a
       <View
         style={{
           height: TILE_HEIGHT,
-          borderRadius: 22,
-          padding: 16,
-          backgroundColor: palette.bg,
+          borderRadius: 16,
+          padding: 12,
+          paddingLeft: 16,
+          backgroundColor: c.surface,
+          borderWidth: 1,
+          borderColor: c.div,
           overflow: 'hidden',
           justifyContent: 'space-between',
         }}
       >
-        {/* Soft shapes give the tile depth without a gradient. */}
-        <View pointerEvents="none" style={{ position: 'absolute', top: -44, right: -44, width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(255,255,255,0.12)' }} />
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: -52, left: -34, width: 112, height: 112, borderRadius: 56, backgroundColor: 'rgba(255,255,255,0.07)' }} />
-
+        {/* Thin color stripe on the left carries the bank's color without filling the tile. */}
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: palette.bg }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {kind === 'card' ? (
-            <View style={{ width: 30, height: 22, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.4)' }} />
+            <View style={{ width: 30, height: 22, borderRadius: 6, backgroundColor: palette.bg }} />
           ) : (
-            <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="wallet-outline" size={18} color={palette.fg} />
+            <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="wallet-outline" size={14} color="#1F2937" />
             </View>
           )}
           {badge && (
-            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.2)' }}>
-              <Text style={{ color: palette.fg, fontSize: 12, fontWeight: '600' }}>{badge}</Text>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: c.bg }}>
+              <Text style={{ color: c.sub, fontSize: 12, fontWeight: '600' }}>{badge}</Text>
             </View>
           )}
         </View>
 
         <View>
-          <Text numberOfLines={1} style={{ color: palette.fg, opacity: 0.85, fontSize: 13, fontWeight: '500' }}>{name}</Text>
-          <Text numberOfLines={1} style={{ color: palette.fg, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>{amount}</Text>
-          <Text numberOfLines={1} style={{ color: palette.fg, opacity: 0.7, fontSize: 11, marginTop: 2 }}>{amountLabel}</Text>
+          <Text numberOfLines={1} style={{ color: c.sub, fontSize: 12, fontWeight: '500' }}>{name}</Text>
+          <Text numberOfLines={1} style={{ color: c.text, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 0 }}>{amount}</Text>
+          <Text numberOfLines={1} style={{ color: c.sub, fontSize: 10, marginTop: 0 }}>{amountLabel}</Text>
         </View>
       </View>
     </Pressable>

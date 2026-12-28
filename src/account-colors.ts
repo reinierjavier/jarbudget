@@ -1,21 +1,22 @@
 // Colors for accounts and credit cards, taken from Philippine banks, e-wallets and digital banks.
 // Stored by key, so hex values can be tuned later without touching saved data.
-// Hex values are approximate brand colors; check them against each brand's guidelines before release.
+// Backgrounds are brand colors mixed 55% toward white for a softer, pastel look; text is dark for contrast.
+// Check the base brand colors against each brand's guidelines before release.
 export const ACCOUNT_COLORS = {
-  gcash: { label: 'GCash', bg: '#007DFE', fg: '#FFFFFF' },
-  bdo: { label: 'BDO', bg: '#0060A9', fg: '#FFFFFF' },
-  bpi: { label: 'BPI', bg: '#B5121B', fg: '#FFFFFF' },
-  maya: { label: 'Maya', bg: '#1DB86B', fg: '#FFFFFF' },
-  landbank: { label: 'Landbank', bg: '#00843D', fg: '#FFFFFF' },
-  metrobank: { label: 'Metrobank', bg: '#00457C', fg: '#FFFFFF' },
-  unionbank: { label: 'UnionBank', bg: '#F26B21', fg: '#FFFFFF' },
-  pnb: { label: 'PNB', bg: '#002B7F', fg: '#FFFFFF' },
-  gotyme: { label: 'GoTyme', bg: '#00A86B', fg: '#FFFFFF' },
-  'security-bank': { label: 'Security Bank', bg: '#C8102E', fg: '#FFFFFF' },
-  rcbc: { label: 'RCBC', bg: '#0A5EA8', fg: '#FFFFFF' },
-  seabank: { label: 'SeaBank', bg: '#EE7D22', fg: '#FFFFFF' },
-  tonik: { label: 'Tonik', bg: '#3B1F6B', fg: '#FFFFFF' },
-  graphite: { label: 'Graphite', bg: '#2C3138', fg: '#FFFFFF' },
+  gcash: { label: 'GCash', bg: '#8CC4FF', fg: '#1F2937' },
+  bdo: { label: 'BDO', bg: '#8CB7D8', fg: '#1F2937' },
+  bpi: { label: 'BPI', bg: '#DE9498', fg: '#1F2937' },
+  maya: { label: 'Maya', bg: '#99DFBC', fg: '#1F2937' },
+  landbank: { label: 'Landbank', bg: '#8CC8A8', fg: '#1F2937' },
+  metrobank: { label: 'Metrobank', bg: '#8CABC4', fg: '#1F2937' },
+  unionbank: { label: 'UnionBank', bg: '#F9BC9B', fg: '#1F2937' },
+  pnb: { label: 'PNB', bg: '#8CA0C5', fg: '#1F2937' },
+  gotyme: { label: 'GoTyme', bg: '#8CD8BC', fg: '#1F2937' },
+  'security-bank': { label: 'Security Bank', bg: '#E693A1', fg: '#1F2937' },
+  rcbc: { label: 'RCBC', bg: '#91B7D8', fg: '#1F2937' },
+  seabank: { label: 'SeaBank', bg: '#F7C49C', fg: '#1F2937' },
+  tonik: { label: 'Tonik', bg: '#A79ABC', fg: '#1F2937' },
+  graphite: { label: 'Graphite', bg: '#A0A2A5', fg: '#1F2937' },
 } as const;
 
 export type AccountColor = keyof typeof ACCOUNT_COLORS;
