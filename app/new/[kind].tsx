@@ -235,6 +235,7 @@ export default function NewScreen() {
   const [alloc, setAlloc] = useState<Record<string, string>>(
     Object.fromEntries((source?.allocations ?? []).map((a) => [a.jar_id, toInput(a.amount)])),
   );
+  const [allocateOn, setAllocateOn] = useState((source?.allocations.length ?? 0) > 0);
   const [toAcct, setToAcct] = useState<string | null>(source?.to_account_id ?? null);
   // Transfer screen: move money between accounts, or between JARs in one account.
   const [transferMode, setTransferMode] = useState<'accounts' | 'jars'>(k === 'allocate' ? 'jars' : 'accounts');
@@ -321,6 +322,7 @@ export default function NewScreen() {
           .filter((allocation) => incomeJarChoices.some((choice) => choice.id === allocation.jar_id))
           .map((allocation) => [allocation.jar_id, toInput(allocation.amount)]),
       ));
+      setAllocateOn(suggestion.allocations.length > 0);
       return;
     }
 
@@ -379,9 +381,11 @@ export default function NewScreen() {
           need(acct, 'Choose the account that received the money.');
           const input = {
             date: iso!, description: desc, accountId: acct!, amount: money(amount),
-            allocations: incomeJarChoices
-              .map((j) => ({ jarId: j.id, amount: money(alloc[j.id] ?? '') }))
-              .filter((a) => a.amount > 0),
+            allocations: allocateOn
+              ? incomeJarChoices
+                .map((j) => ({ jarId: j.id, amount: money(alloc[j.id] ?? '') }))
+                .filter((a) => a.amount > 0)
+              : [],
           };
           if (id) updateIncome(id, input);
           else addIncome(input);
@@ -608,6 +612,7 @@ export default function NewScreen() {
     setJar(null);
     setCat(null);
     setAlloc({});
+    setAllocateOn(false);
   };
   const segmentTabs = <T extends string>(
     options: readonly (readonly [T, string])[],
@@ -852,18 +857,31 @@ export default function NewScreen() {
 
         {k === 'income' && (
           <>
-            <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Allocate to JARs (optional)</Txt>
-            {incomeJarChoices.map((j) => (
-              <InlineField
-                key={j.id}
-                label={j.is_debt === 1 ? `${j.name} · Debt` : j.name}
-                value={alloc[j.id] ?? ''}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                onChangeText={(v) => setAlloc({ ...alloc, [j.id]: v })}
-              />
-            ))}
-            <Txt sub>{`Left in Unallocated: ${fmt(live(amount) - allocated)}`}</Txt>
+            <Pressable
+              onPress={() => setAllocateOn(!allocateOn)}
+              accessibilityRole="checkbox"
+              accessibilityLabel="Allocate to JARs"
+              accessibilityState={{ checked: allocateOn }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, marginBottom: allocateOn ? 4 : 0 }}
+            >
+              <CheckboxMark checked={allocateOn} color={palette.accent} onAccent={palette.onAccent} />
+              <Txt>Allocate to JARs</Txt>
+            </Pressable>
+            {allocateOn && (
+              <>
+                {incomeJarChoices.map((j) => (
+                  <InlineField
+                    key={j.id}
+                    label={j.is_debt === 1 ? `${j.name} · Debt` : j.name}
+                    value={alloc[j.id] ?? ''}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    onChangeText={(v) => setAlloc({ ...alloc, [j.id]: v })}
+                  />
+                ))}
+                <Txt sub>{`Left in Unallocated: ${fmt(live(amount) - allocated)}`}</Txt>
+              </>
+            )}
           </>
         )}
 
