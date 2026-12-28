@@ -233,6 +233,9 @@ export default function NewScreen() {
     Object.fromEntries((source?.allocations ?? []).map((a) => [a.jar_id, toInput(a.amount)])),
   );
   const [toAcct, setToAcct] = useState<string | null>(source?.to_account_id ?? null);
+  // Transfer screen: move money between accounts, or between JARs in one account.
+  const [transferMode, setTransferMode] = useState<'accounts' | 'jars'>(k === 'allocate' ? 'jars' : 'accounts');
+  const jarTransfer = k === 'allocate' || (k === 'transfer' && transferMode === 'jars');
   const [picked, setPicked] = useState<Record<string, boolean>>({});
 
   // JARs held in the selected account (used by transfer and move-money forms).
@@ -396,7 +399,7 @@ export default function NewScreen() {
           need(acct && toAcct, 'Choose both accounts.');
           need(jar, 'Choose the JAR the money comes from.');
           addTransfer({ date: iso!, description: desc, fromId: acct!, toId: toAcct!, jarId: jar!, amount: money(amount) });
-        } else if (k === 'allocate') {
+        } else if (jarTransfer) {
           need(acct, 'Choose the account.');
           need(jar && toJar, 'Choose the JARs to move between.');
           addAllocation({ date: iso!, accountId: acct!, fromJar: jar!, toJar: toJar!, amount: money(amount) });
@@ -419,7 +422,7 @@ export default function NewScreen() {
 
   const dated = ['income', 'expense', 'transfer', 'allocate', 'pay-card', 'debt-payment'].includes(k);
   // Expense and income forms put each label on the same row as its input.
-  const inlineForm = k === 'expense' || k === 'income';
+  const inlineForm = k === 'expense' || k === 'income' || k === 'transfer';
   const pickerValue = useMemo(() => {
     const iso = parseDate(date) ?? today();
     return new Date(`${iso}T00:00:00`);
@@ -585,11 +588,53 @@ export default function NewScreen() {
     );
   };
 
+  const switchTransferMode = (mode: 'accounts' | 'jars') => {
+    setTransferMode(mode);
+    setAcct(null);
+    setToAcct(null);
+    setJar(null);
+    setToJar(null);
+  };
+  const transferTabs = (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: 'row', backgroundColor: palette.bg, borderRadius: 12, padding: 4, marginBottom: 16 }}
+    >
+      {([['accounts', 'Between accounts'], ['jars', 'Between JARs']] as const).map(([mode, label]) => {
+        const active = transferMode === mode;
+        return (
+          <Pressable
+            key={mode}
+            onPress={() => switchTransferMode(mode)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={({ pressed }) => ({
+              flex: 1,
+              paddingVertical: 9,
+              borderRadius: 9,
+              alignItems: 'center',
+              backgroundColor: active ? palette.surface : 'transparent',
+              shadowColor: '#000',
+              shadowOpacity: active ? 0.08 : 0,
+              shadowRadius: 4,
+              shadowOffset: { width: 0, height: 1 },
+              elevation: active ? 2 : 0,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ color: active ? palette.accent : palette.sub, fontSize: 14, fontWeight: '600' }}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
     <Screen>
       <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
       <Card>
-        {(k === 'expense' || k === 'income') && amountHero}
+        {k === 'transfer' && !source && transferTabs}
+        {(k === 'expense' || k === 'income' || k === 'transfer') && amountHero}
         {k === 'account' && (
           <View style={{ marginBottom: 12 }}>
             <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Add as</Txt>
@@ -681,7 +726,7 @@ export default function NewScreen() {
           </View>
         )}
         {k !== 'expense' && dateBlock}
-        {k !== 'expense' && k !== 'income' && amountBlock}
+        {k !== 'expense' && k !== 'income' && k !== 'transfer' && amountBlock}
 
         {k === 'income' && <AccountDropdown inline label="Received in" items={accts} value={acct} onChange={setAcct} />}
         {k === 'expense' && (
@@ -770,12 +815,12 @@ export default function NewScreen() {
             )}
           </>
         )}
-        {k === 'transfer' && <AccountDropdown label="From account" items={accts} value={acct} onChange={setAcct} />}
-        {k === 'transfer' && <AccountDropdown label="To account" items={accts} value={toAcct} onChange={setToAcct} />}
-        {k === 'transfer' && acct && <Pick label="JAR it comes from" items={partChips} value={jar} set={setJar} />}
-        {k === 'allocate' && <AccountDropdown label="Account" items={accts} value={acct} onChange={setAcct} />}
-        {k === 'allocate' && acct && <Pick label="From JAR" items={partChips} value={jar} set={setJar} />}
-        {k === 'allocate' && acct && <Pick label="To JAR" items={movableJarChoices} value={toJar} set={setToJar} />}
+        {k === 'transfer' && !jarTransfer && <AccountDropdown inline label="From account" items={accts} value={acct} onChange={setAcct} />}
+        {k === 'transfer' && !jarTransfer && <AccountDropdown inline label="To account" items={accts} value={toAcct} onChange={setToAcct} />}
+        {k === 'transfer' && !jarTransfer && acct && <AccountDropdown inline label="JAR it comes from" items={partChips} value={jar} onChange={setJar} placeholder="Choose a JAR" />}
+        {jarTransfer && <AccountDropdown inline label="Account" items={accts} value={acct} onChange={setAcct} />}
+        {jarTransfer && acct && <AccountDropdown inline label="From JAR" items={partChips} value={jar} onChange={setJar} placeholder="Choose a JAR" />}
+        {jarTransfer && acct && <AccountDropdown inline label="To JAR" items={movableJarChoices} value={toJar} onChange={setToJar} placeholder="Choose a JAR" />}
 
         {k === 'income' && (
           <>

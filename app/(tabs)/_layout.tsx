@@ -21,7 +21,6 @@ const ACTIONS = {
   income: { label: 'Income', icon: 'add-circle-outline' as const, path: '/new/income' },
   expense: { label: 'Expense', icon: 'remove-circle-outline' as const, path: '/new/expense' },
   transfer: { label: 'Transfer', icon: 'swap-horizontal-outline' as const, path: '/new/transfer' },
-  move: { label: 'Transfer between JARs', icon: 'git-compare-outline' as const, path: '/new/allocate' },
   debt: { label: 'Debt payment', icon: 'people-outline' as const, path: '/new/debt-payment' },
 };
 
@@ -30,7 +29,6 @@ const ACTION_COLORS = {
   income: { light: ['#E7F3EA', '#276443'], dark: ['#254A36', '#B4E2C1'] },
   expense: { light: ['#F8E9E7', '#963F36'], dark: ['#542D2B', '#F0B0A8'] },
   transfer: { light: ['#E8F0F8', '#315C85'], dark: ['#293F58', '#B5D2F2'] },
-  move: { light: ['#F0EAF8', '#654A8A'], dark: ['#403451', '#D2BFF2'] },
   debt: { light: ['#F8F1DF', '#79591D'], dark: ['#4A3B20', '#F0D28E'] },
 };
 
