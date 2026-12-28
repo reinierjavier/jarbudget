@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, PanResponder, Pressable, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, usePreventRemove } from 'expo-router';
-import { accounts, cards, reorderAccounts, reorderCards, updateAccountNames, updateCardDetails } from '../src/db';
+import { accounts, cards, reorderAccounts, reorderCards, setAccountColor, setCardColor, updateAccountNames, updateCardDetails } from '../src/db';
 import type { Account, Card } from '../src/db';
+import type { AccountColor } from '../src/account-colors';
+import { ColorPicker } from '../src/color-picker';
 import { useQuery } from '../src/store';
 import { Btn, Empty, Screen, Txt, useC } from '../src/ui';
 
-const ACCOUNT_ROW_HEIGHT = 53;
+// Each row: a 40px field plus padding and the divider. Drag math uses this height.
+const ROW_HEIGHT = 8 + 40 + 8 + 1;
 
 function DraggableAccountRow({
   account,
@@ -16,6 +19,7 @@ function DraggableAccountRow({
   name,
   dragging,
   onNameChange,
+  onColorChange,
   onDragStart,
   onDragTo,
   onDragEnd,
@@ -27,6 +31,7 @@ function DraggableAccountRow({
   name: string;
   dragging: boolean;
   onNameChange: (value: string) => void;
+  onColorChange: (color: AccountColor) => void;
   onDragStart: () => void;
   onDragTo: (index: number) => void;
   onDragEnd: () => void;
@@ -45,7 +50,7 @@ function DraggableAccountRow({
     },
     onPanResponderMove: (_event, gesture) => {
       const { count: total, onDragTo } = propsRef.current;
-      const index = Math.max(0, Math.min(total - 1, startPosition.current + Math.round(gesture.dy / ACCOUNT_ROW_HEIGHT)));
+      const index = Math.max(0, Math.min(total - 1, startPosition.current + Math.round(gesture.dy / ROW_HEIGHT)));
       onDragTo(index);
     },
     onPanResponderRelease: () => propsRef.current.onDragEnd(),
@@ -55,7 +60,7 @@ function DraggableAccountRow({
 
   return (
     <View style={{
-      paddingVertical: 6,
+      paddingVertical: 8,
       borderBottomWidth: 1,
       borderBottomColor: c.div,
       backgroundColor: dragging ? c.surface : 'transparent',
@@ -78,22 +83,17 @@ function DraggableAccountRow({
         >
           <Ionicons name="reorder-three-outline" size={22} color={c.sub} />
         </View>
-        <TextInput
-          value={name}
-          onChangeText={onNameChange}
-          accessibilityLabel={`Account name for ${account.name}`}
-          placeholder="Account name"
-          placeholderTextColor={c.sub}
-          style={{
-            flex: 1,
-            height: 40,
-            borderRadius: 10,
-            paddingHorizontal: 12,
-            backgroundColor: c.surface,
-            color: c.text,
-            fontSize: 16,
-          }}
-        />
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 10, backgroundColor: c.surface }}>
+          <TextInput
+            value={name}
+            onChangeText={onNameChange}
+            accessibilityLabel={`Account name for ${account.name}`}
+            placeholder="Account name"
+            placeholderTextColor={c.sub}
+            style={{ flex: 1, height: 40, paddingHorizontal: 8, color: c.text, fontSize: 16 }}
+          />
+          <ColorPicker value={account.color} onChange={onColorChange} label={account.name} />
+        </View>
       </View>
     </View>
   );
@@ -107,6 +107,7 @@ function DraggableCardRow({
   dueDay,
   dragging,
   onDetailsChange,
+  onColorChange,
   onDragStart,
   onDragTo,
   onDragEnd,
@@ -119,6 +120,7 @@ function DraggableCardRow({
   dueDay: string;
   dragging: boolean;
   onDetailsChange: (details: { name: string; dueDay: string }) => void;
+  onColorChange: (color: AccountColor) => void;
   onDragStart: () => void;
   onDragTo: (index: number) => void;
   onDragEnd: () => void;
@@ -137,7 +139,7 @@ function DraggableCardRow({
     },
     onPanResponderMove: (_event, gesture) => {
       const { count: total, onDragTo } = propsRef.current;
-      const index = Math.max(0, Math.min(total - 1, startPosition.current + Math.round(gesture.dy / ACCOUNT_ROW_HEIGHT)));
+      const index = Math.max(0, Math.min(total - 1, startPosition.current + Math.round(gesture.dy / ROW_HEIGHT)));
       onDragTo(index);
     },
     onPanResponderRelease: () => propsRef.current.onDragEnd(),
@@ -147,7 +149,7 @@ function DraggableCardRow({
 
   return (
     <View style={{
-      paddingVertical: 6,
+      paddingVertical: 8,
       borderBottomWidth: 1,
       borderBottomColor: c.div,
       backgroundColor: dragging ? c.surface : 'transparent',
@@ -164,22 +166,17 @@ function DraggableCardRow({
         >
           <Ionicons name="reorder-three-outline" size={22} color={c.sub} />
         </View>
-        <TextInput
-          value={name}
-          onChangeText={(value) => onDetailsChange({ name: value, dueDay })}
-          accessibilityLabel={`Credit card name for ${card.name}`}
-          placeholder="Card name"
-          placeholderTextColor={c.sub}
-          style={{
-            flex: 1,
-            height: 40,
-            borderRadius: 10,
-            paddingHorizontal: 12,
-            backgroundColor: c.surface,
-            color: c.text,
-            fontSize: 16,
-          }}
-        />
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 10, backgroundColor: c.surface }}>
+          <TextInput
+            value={name}
+            onChangeText={(value) => onDetailsChange({ name: value, dueDay })}
+            accessibilityLabel={`Credit card name for ${card.name}`}
+            placeholder="Card name"
+            placeholderTextColor={c.sub}
+            style={{ flex: 1, height: 40, paddingHorizontal: 8, color: c.text, fontSize: 16 }}
+          />
+          <ColorPicker value={card.color} onChange={onColorChange} label={card.name} />
+        </View>
         <Txt sub style={{ fontSize: 12 }}>Due</Txt>
         <TextInput
           value={dueDay}
@@ -343,6 +340,23 @@ export default function ManageAccounts() {
     setDraggingCardId(null);
   };
 
+  // Colors save right away, like reordering does, so they never sit in the unsaved-changes state.
+  const pickAccountColor = (accountId: string, color: AccountColor) => {
+    try {
+      setAccountColor(accountId, color);
+    } catch (error) {
+      Alert.alert('Could not change color', error instanceof Error ? error.message : 'Something went wrong.');
+    }
+  };
+
+  const pickCardColor = (cardId: string, color: AccountColor) => {
+    try {
+      setCardColor(cardId, color);
+    } catch (error) {
+      Alert.alert('Could not change color', error instanceof Error ? error.message : 'Something went wrong.');
+    }
+  };
+
   const hasAccountNameChanges = accountList.some(
     (account) => (accountNames[account.id] ?? account.name) !== account.name,
   );
@@ -434,7 +448,7 @@ export default function ManageAccounts() {
         <Empty text="No accounts yet." />
       ) : (
         <>
-          <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Drag the handle to reorder accounts.</Txt>
+          <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Drag the handle to reorder. Tap a color to recolor; it saves right away.</Txt>
           {displayedAccounts.map((account, index) => (
             <DraggableAccountRow
               key={account.id}
@@ -444,6 +458,7 @@ export default function ManageAccounts() {
               name={accountNames[account.id] ?? account.name}
               dragging={draggingId === account.id}
               onNameChange={(value) => setAccountNames((current) => ({ ...current, [account.id]: value }))}
+              onColorChange={(color) => pickAccountColor(account.id, color)}
               onDragStart={() => startAccountDrag(account.id)}
               onDragTo={(targetIndex) => dragAccountTo(account.id, targetIndex)}
               onDragEnd={finishAccountDrag}
@@ -482,7 +497,7 @@ export default function ManageAccounts() {
         <Empty text="No credit cards yet." />
       ) : (
         <>
-          <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Drag the handle to reorder cards. Edit card names and due days below.</Txt>
+          <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Drag the handle to reorder. Edit names and due days, and tap a color to recolor.</Txt>
           {displayedCards.map((card, index) => {
             const details = cardDetails[card.id] ?? { name: card.name, dueDay: String(card.due_day) };
             return (
@@ -495,6 +510,7 @@ export default function ManageAccounts() {
                 dueDay={details.dueDay}
                 dragging={draggingCardId === card.id}
                 onDetailsChange={(next) => setCardDetails((current) => ({ ...current, [card.id]: next }))}
+                onColorChange={(color) => pickCardColor(card.id, color)}
                 onDragStart={() => startCardDrag(card.id)}
                 onDragTo={(targetIndex) => dragCardTo(card.id, targetIndex)}
                 onDragEnd={finishCardDrag}

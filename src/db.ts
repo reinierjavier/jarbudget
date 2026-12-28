@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { notify } from './store';
 import { thisMonth } from './money';
+import { AccountColor, colorForIndex, DEFAULT_ACCOUNT_COLOR, isAccountColor } from './account-colors';
 
 // Cash movements are transactions with account postings; Debt JAR-only changes use debt_postings.
 // Keeping non-cash debt changes separate prevents expenses paid by another person from changing cash balances.
@@ -182,6 +183,34 @@ const migrations: { version: number; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 10,
+    up: () => {
+      if (!hasColumn('accounts', 'color')) {
+        db.execSync(`ALTER TABLE accounts ADD COLUMN color TEXT NOT NULL DEFAULT '${DEFAULT_ACCOUNT_COLOR}'`);
+      }
+      if (!hasColumn('cards', 'color')) {
+        db.execSync(`ALTER TABLE cards ADD COLUMN color TEXT NOT NULL DEFAULT '${DEFAULT_ACCOUNT_COLOR}'`);
+      }
+      // Give existing accounts and cards different colors so the tab doesn't look uniform.
+      db.getAllSync<{ id: string }>('SELECT id FROM accounts ORDER BY sort_order, rowid')
+        .forEach(({ id }, index) => db.runSync('UPDATE accounts SET color = ? WHERE id = ?', [colorForIndex(index), id]));
+      db.getAllSync<{ id: string }>('SELECT id FROM cards ORDER BY sort_order, rowid')
+        .forEach(({ id }, index) => db.runSync('UPDATE cards SET color = ? WHERE id = ?', [colorForIndex(index), id]));
+    },
+  },
+  {
+    version: 11,
+    up: () => {
+      // Rows that still hold a color from the earlier palette move onto the bank palette.
+      for (const table of ['accounts', 'cards'] as const) {
+        db.getAllSync<{ id: string; color: string }>(`SELECT id, color FROM ${table} ORDER BY sort_order, rowid`)
+          .forEach(({ id, color }, index) => {
+            if (!isAccountColor(color)) db.runSync(`UPDATE ${table} SET color = ? WHERE id = ?`, [colorForIndex(index), id]);
+          });
+      }
+    },
+  },
 ];
 
 const appliedVersion = db.getFirstSync<{ version: number | null }>(
@@ -200,11 +229,11 @@ for (const migration of migrations) {
   }
 }
 
-export type Account = { id: string; name: string; balance: number };
+export type Account = { id: string; name: string; balance: number; color: AccountColor };
 export type Jar = { id: string; name: string; type: string; is_budget: number; is_debt: number; is_archived: number; balance: number; target: number | null; funded: number };
 export type Part = { jar_id: string; name: string; amount: number; is_debt: number };
 export type Category = { id: string; name: string; budget: number | null; spent: number };
-export type Card = { id: string; name: string; due_day: number; unpaid: number };
+export type Card = { id: string; name: string; due_day: number; unpaid: number; color: AccountColor };
 export type Charge = { id: string; date: string; description: string; amount: number; jar_id: string; jar_name: string; debt_jar_id: string | null };
 export type DebtTransaction = {
   id: string; date: string; description: string; amount: number; direction: 'sent' | 'received';
@@ -363,7 +392,7 @@ function assertDebtTransactionEditable(id: string) {
 // ---------- queries ----------
 
 export const accounts = () =>
-  db.getAllSync<Account>(`SELECT a.id, a.name,
+  db.getAllSync<Account>(`SELECT a.id, a.name, a.color,
     COALESCE((SELECT SUM(amount) FROM postings p WHERE p.account_id = a.id), 0) AS balance
     FROM accounts a ORDER BY a.sort_order, a.rowid`);
 
@@ -433,7 +462,7 @@ export const monthSpend = (month: string, jarId: string) =>
   sumOf(`SELECT COALESCE(SUM(amount),0) AS s FROM transactions WHERE kind = 'expense' AND deleted = 0 AND jar_id = ? AND substr(date,1,7) = ?`, [jarId, month]);
 
 export const cards = () =>
-  db.getAllSync<Card>(`SELECT c.id, c.name, c.due_day,
+  db.getAllSync<Card>(`SELECT c.id, c.name, c.due_day, c.color,
     COALESCE((SELECT SUM(x.amount) FROM transactions x WHERE x.card_id = c.id AND x.kind = 'expense' AND x.paid_tx_id IS NULL AND x.deleted = 0), 0) AS unpaid
     FROM cards c ORDER BY c.sort_order, c.rowid`);
 
@@ -594,7 +623,8 @@ export function createAccount(name: string, opening: number, date: string) {
   inTx(() => {
     const accountId = newId();
     const sortOrder = one<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM accounts')?.next ?? 0;
-    db.runSync('INSERT INTO accounts (id, name, sort_order) VALUES (?, ?, ?)', [accountId, name.trim(), sortOrder]);
+    db.runSync('INSERT INTO accounts (id, name, sort_order, color) VALUES (?, ?, ?, ?)',
+      [accountId, name.trim(), sortOrder, colorForIndex(sortOrder)]);
     if (opening) {
       const t = insertTx({ kind: 'opening', date, description: 'Opening balance', amount: Math.abs(opening), accountId });
       post(t, accountId, UNALLOC, opening);
@@ -617,6 +647,26 @@ export function updateAccountNames(updates: { id: string; name: string }[]) {
     updates.forEach(({ id, name }) => {
       db.runSync('UPDATE accounts SET name = ? WHERE id = ?', [name.trim(), id]);
     });
+  });
+}
+
+export function setAccountColor(accountId: string, color: string) {
+  if (!isAccountColor(color)) throw new Error('Choose a color from the list.');
+  if (!one<{ id: string }>('SELECT id FROM accounts WHERE id = ?', [accountId])) {
+    throw new Error('An account no longer exists.');
+  }
+  inTx(() => {
+    db.runSync('UPDATE accounts SET color = ? WHERE id = ?', [color, accountId]);
+  });
+}
+
+export function setCardColor(cardId: string, color: string) {
+  if (!isAccountColor(color)) throw new Error('Choose a color from the list.');
+  if (!one<{ id: string }>('SELECT id FROM cards WHERE id = ?', [cardId])) {
+    throw new Error('A credit card no longer exists.');
+  }
+  inTx(() => {
+    db.runSync('UPDATE cards SET color = ? WHERE id = ?', [color, cardId]);
   });
 }
 
@@ -902,7 +952,8 @@ export function createCard(name: string, dueDay: number) {
   if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error('Enter a due day from 1 to 31.');
   inTx(() => {
     const sortOrder = one<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM cards')?.next ?? 0;
-    db.runSync('INSERT INTO cards (id, name, due_day, sort_order) VALUES (?,?,?,?)', [newId(), name.trim(), dueDay, sortOrder]);
+    db.runSync('INSERT INTO cards (id, name, due_day, sort_order, color) VALUES (?,?,?,?,?)',
+      [newId(), name.trim(), dueDay, sortOrder, colorForIndex(sortOrder)]);
   });
 }
 
