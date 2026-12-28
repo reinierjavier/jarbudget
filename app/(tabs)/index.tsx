@@ -105,8 +105,8 @@ export default function Home() {
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-        <ActionTile label="Expense" icon="remove-circle-outline" onPress={() => router.push('/new/expense')} />
         <ActionTile label="Income" icon="add-circle-outline" onPress={() => router.push('/new/income')} />
+        <ActionTile label="Expense" icon="remove-circle-outline" onPress={() => router.push('/new/expense')} />
         <ActionTile label="Transfer" icon="swap-horizontal-outline" onPress={() => router.push('/new/transfer')} />
         <ActionTile label="Debt" icon="people-outline" onPress={() => router.push('/new/debt-payment')} />
       </View>
@@ -191,9 +191,12 @@ export default function Home() {
         </>
       )}
 
-      <Pressable onPress={() => router.navigate('/accounts')} accessibilityRole="button" accessibilityLabel="Open Accounts tab">
-        <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
-      </Pressable>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 8 }}>
+        <Txt bold>Accounts</Txt>
+        <Pressable onPress={() => router.navigate('/accounts')} accessibilityRole="link" accessibilityLabel="View all accounts" hitSlop={8}>
+          <Text style={{ color: c.accent, fontSize: 13 }}>View all ›</Text>
+        </Pressable>
+      </View>
       {accts.length === 0 ? (
         <Empty text="No accounts yet. Add your bank, e-wallet, or cash in the Accounts tab." />
       ) : (
@@ -207,9 +210,12 @@ export default function Home() {
         </ScrollView>
       )}
 
-      <Pressable onPress={() => router.navigate('/jars')} accessibilityRole="button" accessibilityLabel="Open JARs tab">
-        <Txt bold style={{ marginVertical: 8 }}>JARs</Txt>
-      </Pressable>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 8 }}>
+        <Txt bold>JARs</Txt>
+        <Pressable onPress={() => router.navigate('/jars')} accessibilityRole="link" accessibilityLabel="View all JARs" hitSlop={8}>
+          <Text style={{ color: c.accent, fontSize: 13 }}>View all ›</Text>
+        </Pressable>
+      </View>
       {js.length === 0 ? (
         <Empty text="No JARs yet. Create one, such as Baby Savings or Monthly Expenses." />
       ) : (
