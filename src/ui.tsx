@@ -322,6 +322,23 @@ export function Field(props: TextInputProps & { label: string; value: string; on
   );
 }
 
+// Same as Field, but the label sits to the left of the input on one row.
+export function InlineField(props: TextInputProps & { label: string; value: string; onChangeText: (s: string) => void }) {
+  const c = useC();
+  const { label, ...input } = props;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+      <Txt sub style={{ fontSize: 13, width: 110 }}>{label}</Txt>
+      <TextInput
+        placeholderTextColor={c.sub}
+        accessibilityLabel={label}
+        style={{ flex: 1, color: c.text, backgroundColor: c.bg, borderRadius: 10, padding: 12, fontSize: 16 }}
+        {...input}
+      />
+    </View>
+  );
+}
+
 export function Empty({ text }: { text: string }) {
   return <Card><Txt sub>{text}</Txt></Card>;
 }

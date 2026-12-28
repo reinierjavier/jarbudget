@@ -11,7 +11,7 @@ import {
 } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, isoOf, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
-import { Btn, Card, Chip, Chips, Field, Screen, Txt, useC } from '../../src/ui';
+import { Btn, Card, Chip, Chips, Field, InlineField, Screen, Txt, useC } from '../../src/ui';
 
 const TITLES: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Transfer',
@@ -39,68 +39,89 @@ function AccountDropdown({
   value,
   onChange,
   placeholder = 'Choose an account',
+  inline = false,
 }: {
   label: string;
   items: { id: string; name: string; section?: string }[];
   value: string | null;
   onChange: (id: string) => void;
   placeholder?: string;
+  // Inline puts the label on the same row, to the left of the dropdown.
+  inline?: boolean;
 }) {
   const c = useC();
   const [open, setOpen] = useState(false);
   const selected = items.find((item) => item.id === value);
 
+  const trigger = (
+    <Pressable
+      onPress={() => setOpen(!open)}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${selected?.name ?? placeholder}`}
+      accessibilityState={{ expanded: open }}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: c.bg,
+        borderWidth: 1,
+        borderColor: c.div,
+        borderRadius: 10,
+        padding: 12,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Txt>{selected?.name ?? placeholder}</Txt>
+      <Txt sub>{open ? '⌃' : '⌄'}</Txt>
+    </Pressable>
+  );
+
+  const list = open && (
+    <View style={{ marginTop: 4, borderWidth: 1, borderColor: c.div, borderRadius: 10, overflow: 'hidden' }}>
+      {items.length === 0 ? (
+        <View style={{ padding: 12 }}>
+          <Txt sub>No options available.</Txt>
+        </View>
+      ) : items.map((item, index) => (
+        <View key={item.id}>
+          {item.section && items[index - 1]?.section !== item.section && (
+            <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>
+              <Txt sub style={{ fontSize: 12, fontWeight: '600' }}>{item.section}</Txt>
+            </View>
+          )}
+          <Pressable
+            onPress={() => {
+              onChange(item.id);
+              setOpen(false);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: item.id === value }}
+            style={{ padding: 12, backgroundColor: c.surface, borderBottomWidth: index < items.length - 1 ? 1 : 0, borderBottomColor: c.div }}
+          >
+            <Txt>{item.name}</Txt>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+
+  if (inline) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12 }}>
+        <Txt sub style={{ fontSize: 13, width: 110, paddingTop: 12 }}>{label}</Txt>
+        <View style={{ flex: 1 }}>
+          {trigger}
+          {list}
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={{ marginBottom: 12 }}>
       <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>{label}</Txt>
-      <Pressable
-        onPress={() => setOpen(!open)}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${selected?.name ?? placeholder}`}
-        accessibilityState={{ expanded: open }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          backgroundColor: c.bg,
-          borderWidth: 1,
-          borderColor: c.div,
-          borderRadius: 10,
-          padding: 12,
-          opacity: pressed ? 0.7 : 1,
-        })}
-      >
-        <Txt>{selected?.name ?? placeholder}</Txt>
-        <Txt sub>{open ? '⌃' : '⌄'}</Txt>
-      </Pressable>
-      {open && (
-        <View style={{ marginTop: 4, borderWidth: 1, borderColor: c.div, borderRadius: 10, overflow: 'hidden' }}>
-          {items.length === 0 ? (
-            <View style={{ padding: 12 }}>
-              <Txt sub>No options available.</Txt>
-            </View>
-          ) : items.map((item, index) => (
-            <View key={item.id}>
-              {item.section && items[index - 1]?.section !== item.section && (
-                <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>
-                  <Txt sub style={{ fontSize: 12, fontWeight: '600' }}>{item.section}</Txt>
-                </View>
-              )}
-              <Pressable
-                onPress={() => {
-                  onChange(item.id);
-                  setOpen(false);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: item.id === value }}
-                style={{ padding: 12, backgroundColor: c.surface, borderBottomWidth: index < items.length - 1 ? 1 : 0, borderBottomColor: c.div }}
-              >
-                <Txt>{item.name}</Txt>
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
+      {trigger}
+      {list}
     </View>
   );
 }
@@ -397,6 +418,8 @@ export default function NewScreen() {
   );
 
   const dated = ['income', 'expense', 'transfer', 'allocate', 'pay-card', 'debt-payment'].includes(k);
+  // Expense and income forms put each label on the same row as its input.
+  const inlineForm = k === 'expense' || k === 'income';
   const pickerValue = useMemo(() => {
     const iso = parseDate(date) ?? today();
     return new Date(`${iso}T00:00:00`);
@@ -415,17 +438,6 @@ export default function NewScreen() {
   };
   const showAmount = !['card', 'debt', 'pay-card', 'debt-payment'].includes(k)
     && !(k === 'account' && accountType === 'card');
-  // Choice fields show as chips when there are few options, and as a dropdown when there are many.
-  const ChoiceField = ({ label, items, value, onChange, placeholder }: {
-    label: string;
-    items: { id: string; name: string; section?: string }[];
-    value: string | null;
-    onChange: (id: string) => void;
-    placeholder?: string;
-  }) => (items.length <= 6
-    ? <Pick label={label} items={items} value={value} set={onChange} />
-    : <AccountDropdown label={label} items={items} value={value} onChange={onChange} placeholder={placeholder} />);
-
   // Expenses lead with a large amount so it is typed first.
   const amountHero = (
     <View style={{ alignItems: 'center', marginBottom: 14 }}>
@@ -444,14 +456,15 @@ export default function NewScreen() {
   );
   const dateBlock = (
     dated && (
-          <View style={{ marginBottom: 12 }}>
-            <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Date</Txt>
+          <View style={{ marginBottom: 12, flexDirection: inlineForm ? 'row' : 'column', alignItems: inlineForm ? 'center' : undefined }}>
+            <Txt sub style={{ fontSize: 13, marginBottom: inlineForm ? 0 : 4, width: inlineForm ? 110 : undefined }}>Date</Txt>
             <Pressable
               onPress={openDatePicker}
               accessibilityRole="button"
               accessibilityLabel={`Date: ${date}`}
               accessibilityHint="Opens date picker"
               style={({ pressed }) => ({
+                flex: inlineForm ? 1 : undefined,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -576,7 +589,7 @@ export default function NewScreen() {
     <Screen>
       <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
       <Card>
-        {k === 'expense' && amountHero}
+        {(k === 'expense' || k === 'income') && amountHero}
         {k === 'account' && (
           <View style={{ marginBottom: 12 }}>
             <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Add as</Txt>
@@ -622,17 +635,18 @@ export default function NewScreen() {
         {(k === 'card' || (k === 'account' && accountType === 'card')) && (
           <Field label="Due day of the month (1–31)" value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" placeholder="15" />
         )}
-        {['income', 'expense', 'transfer'].includes(k) && (
-          <Field
-            label="Note (optional)"
-            value={desc}
-            onChangeText={(value) => {
+        {['income', 'expense', 'transfer'].includes(k) && (() => {
+          const noteProps = {
+            label: 'Note (optional)',
+            value: desc,
+            onChangeText: (value: string) => {
               setDesc(value);
               setSuggestionsDismissed(false);
-            }}
-            placeholder="e.g. Meralco bill"
-          />
-        )}
+            },
+            placeholder: k === 'income' ? 'e.g. Salary' : 'e.g. Meralco bill',
+          };
+          return inlineForm ? <InlineField {...noteProps} /> : <Field {...noteProps} />;
+        })()}
         {(k === 'income' || k === 'expense') && !suggestionsDismissed && suggestions.length > 0 && (
           <View style={{ marginTop: -4, marginBottom: 12 }}>
             <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Previous entries · tap to autofill</Txt>
@@ -667,14 +681,15 @@ export default function NewScreen() {
           </View>
         )}
         {k !== 'expense' && dateBlock}
-        {k !== 'expense' && amountBlock}
+        {k !== 'expense' && k !== 'income' && amountBlock}
 
-        {k === 'income' && <AccountDropdown label="Received in" items={accts} value={acct} onChange={setAcct} />}
+        {k === 'income' && <AccountDropdown inline label="Received in" items={accts} value={acct} onChange={setAcct} />}
         {k === 'expense' && (
           <>
             {chosenJar?.is_debt !== 1 && (
               <>
-                <ChoiceField
+                <AccountDropdown
+                  inline
                   label="Paid from"
                   items={sourceItems}
                   value={sourceValue}
@@ -686,24 +701,37 @@ export default function NewScreen() {
                     This records the expense and increases what you owe {debtPersonChoices.find((person) => person.id === debtJarId)?.name ?? 'them'}; your account balance is unchanged.
                   </Txt>
                 ) : debtPersonChoices.length > 0 ? (
-                  <Pick
-                    label="Owed by (optional)"
+                  <AccountDropdown
+                    inline
+                    label="Owed by"
                     items={[{ id: '', name: 'None' }, ...debtPersonChoices]}
                     value={debtJarId ?? ''}
-                    set={(value) => setDebtJarId(value || null)}
+                    onChange={(value) => setDebtJarId(value || null)}
+                    placeholder="None"
                   />
                 ) : null}
               </>
             )}
           </>
         )}
-        {k === 'expense' && <ChoiceField label="Expense JAR" items={jarChoices} value={jar} onChange={setJar} />}
+        {k === 'expense' && (
+          <AccountDropdown
+            inline
+            label="Expense JAR"
+            items={jarChoices}
+            value={jar}
+            onChange={setJar}
+            placeholder="Choose a JAR"
+          />
+        )}
         {k === 'expense' && chosenJar?.is_budget === 1 && (
-          <ChoiceField
+          <AccountDropdown
+            inline
             label="Category"
             items={[{ id: '', name: 'No category' }, ...cats.map((c) => ({ id: c.id, name: c.name }))]}
             value={cat ?? ''}
             onChange={(id) => setCat(id || null)}
+            placeholder="No category"
           />
         )}
         {k === 'expense' && dateBlock}
@@ -753,7 +781,7 @@ export default function NewScreen() {
           <>
             <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Allocate to JARs (optional)</Txt>
             {incomeJarChoices.map((j) => (
-              <Field
+              <InlineField
                 key={j.id}
                 label={j.is_debt === 1 ? `${j.name} · Debt` : j.name}
                 value={alloc[j.id] ?? ''}
