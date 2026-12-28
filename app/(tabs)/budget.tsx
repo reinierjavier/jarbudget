@@ -104,16 +104,6 @@ export default function Budget() {
                     color={usage ? usageColor(category.spent, category.budget) : c.sub}
                   />
                 </View>
-                {category.budget != null && category.budget > 0 && (
-                  <View
-                    accessibilityRole="progressbar"
-                    accessibilityLabel={`${category.name}, ${usage ?? ''} used`}
-                    accessibilityValue={{ min: 0, max: 100, now: Math.min(100, Math.round((category.spent / category.budget) * 100)) }}
-                    style={{ height: 4, borderRadius: 2, backgroundColor: c.div, overflow: 'hidden', marginTop: 6 }}
-                  >
-                    <View style={{ width: `${Math.min(100, (category.spent / category.budget) * 100)}%`, height: '100%', backgroundColor: usageColor(category.spent, category.budget) }} />
-                  </View>
-                )}
               </View>
             );
           })}
