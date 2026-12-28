@@ -8,14 +8,13 @@ import { Empty, Money, Screen, Txt, useC, usePrivacy } from '../../src/ui';
 
 const GAP = 12;
 const SCREEN_PADDING = 16;
-const TILE_HEIGHT = 96;
+const TILE_HEIGHT = 64;
 
 type TileProps = {
   color: AccountColor;
   kind: 'account' | 'card';
   name: string;
   amount: string;
-  amountLabel: string;
   badge?: string;
   width: number;
   onPress?: () => void;
@@ -23,7 +22,7 @@ type TileProps = {
 };
 
 // A colored, card-shaped tile. Two sit side by side in the grid.
-function Tile({ color, kind, name, amount, amountLabel, badge, width, onPress, accessibilityLabel }: TileProps) {
+function Tile({ color, name, amount, badge, width, onPress, accessibilityLabel }: TileProps) {
   const palette = ACCOUNT_COLORS[isAccountColor(color) ? color : DEFAULT_ACCOUNT_COLOR];
   const c = useC();
   return (
@@ -39,36 +38,29 @@ function Tile({ color, kind, name, amount, amountLabel, badge, width, onPress, a
         style={{
           height: TILE_HEIGHT,
           borderRadius: 16,
-          padding: 12,
+          paddingVertical: 4,
+          paddingRight: 12,
           paddingLeft: 16,
           backgroundColor: c.surface,
           borderWidth: 1,
           borderColor: c.div,
           overflow: 'hidden',
-          justifyContent: 'space-between',
+          justifyContent: 'center',
         }}
       >
         {/* Thin color stripe on the left carries the bank's color without filling the tile. */}
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: palette.bg }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          {kind === 'card' ? (
-            <View style={{ width: 30, height: 22, borderRadius: 6, backgroundColor: palette.bg }} />
-          ) : (
-            <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="wallet-outline" size={14} color="#1F2937" />
-            </View>
-          )}
-          {badge && (
-            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: c.bg }}>
-              <Text style={{ color: c.sub, fontSize: 12, fontWeight: '600' }}>{badge}</Text>
-            </View>
-          )}
-        </View>
-
         <View>
-          <Text numberOfLines={1} style={{ color: c.sub, fontSize: 12, fontWeight: '500' }}>{name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.sub, fontSize: 12, fontWeight: '500' }}>{name}</Text>
+            {badge ? (
+              <View style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, backgroundColor: c.bg }}>
+                <Text style={{ color: c.sub, fontSize: 11, fontWeight: '600' }}>{badge}</Text>
+              </View>
+            ) : null}
+          </View>
           <Text numberOfLines={1} style={{ color: c.text, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 0 }}>{amount}</Text>
-          <Text numberOfLines={1} style={{ color: c.sub, fontSize: 10, marginTop: 0 }}>{amountLabel}</Text>
+
         </View>
       </View>
     </Pressable>
@@ -145,7 +137,6 @@ export default function Accounts() {
               color={a.color}
               name={a.name}
               amount={formatAmount(a.balance)}
-              amountLabel="Balance"
               width={tileWidth}
               onPress={() => router.push(`/account/${a.id}`)}
               accessibilityLabel={`View details for ${a.name}`}
@@ -174,7 +165,6 @@ export default function Accounts() {
                 name={card.name}
                 badge={`Due ${card.due_day}`}
                 amount={owing ? formatAmount(-card.unpaid) : 'All paid'}
-                amountLabel={owing ? 'Owed · tap to pay' : 'Nothing owed'}
                 width={tileWidth}
                 onPress={owing ? () => router.push(`/new/pay-card?card=${card.id}`) : undefined}
                 accessibilityLabel={`${card.name}, due day ${card.due_day}${owing ? ', tap to pay' : ', nothing owed'}`}
