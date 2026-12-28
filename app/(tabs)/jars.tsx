@@ -48,7 +48,7 @@ export default function Jars() {
             {groupTitle && <Txt bold style={{ marginTop: 12, marginBottom: 6 }}>{groupTitle}</Txt>}
             <Card>
               <Pressable
-                onPress={() => router.push(`/jar/${j.id}`)}
+                onPress={() => router.push(j.is_budget === 1 ? '/budget' : `/jar/${j.id}`)}
                 accessibilityRole="button"
                 accessibilityLabel={`View details for ${j.name}`}
               >

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { categories, jars, monthSpend, transactions } from '../../src/db';
-import type { Tx } from '../../src/db';
-import { useQuery } from '../../src/store';
-import { dayLabel, thisMonth } from '../../src/money';
-import { Card, Chip, Chips, Empty, MonthBar, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../../src/ui';
+import { categories, jars, monthSpend, transactions } from '../src/db';
+import type { Tx } from '../src/db';
+import { useQuery } from '../src/store';
+import { dayLabel, thisMonth } from '../src/money';
+import { Card, Chip, Chips, Empty, MonthBar, Row, Screen, Txt, TxRow, useC, usePrivacy } from '../src/ui';
 
 function UsageValue({ value, label, color, fontSize = 13 }: { value: string; label: string; color: string; fontSize?: number }) {
   return (

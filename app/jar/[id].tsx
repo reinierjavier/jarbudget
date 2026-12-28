@@ -101,7 +101,7 @@ export default function JarDetails() {
               <Txt sub style={{ fontSize: 13, marginTop: 0 }}>Unpaid card charges are not included in this balance.</Txt>
             </>
           ) : jar.is_budget === 1 ? (
-            <Txt sub style={{ fontSize: 13, marginTop: 8 }}>Refer to the Budget tab for transactions.</Txt>
+            <Btn label="Open Budget" small ghost onPress={() => router.push('/budget')} />
           ) : (
             <>
               <Txt bold style={{ marginVertical: 8 }}>Transactions</Txt>

@@ -12,7 +12,6 @@ const TABS: [string, string][] = [
   ['index', 'Home'],
   ['accounts', 'Accounts'],
   ['jars', 'JARs'],
-  ['budget', 'Budget'],
   ['activity', 'Activity'],
 ];
 
@@ -61,13 +60,6 @@ function TabIcon({ name, color }: { name: string; color: string }) {
       <View style={{ alignItems: 'center' }}>
         <View style={{ width: 10, height: 3, borderWidth: 1.5, borderColor: color, borderRadius: 1 }} />
         <View style={{ width: 15, height: 13, borderWidth: 1.5, borderColor: color, borderRadius: 3 }} />
-      </View>
-    );
-  }
-  if (name === 'budget') {
-    return (
-      <View style={{ width: 19, height: 19, borderWidth: 1.5, borderColor: color, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color, fontSize: 12, fontWeight: '600', lineHeight: 15 }}>₱</Text>
       </View>
     );
   }
