@@ -5,6 +5,7 @@ import {
   Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle,
   useColorScheme, View, ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSetting, setSetting, Tx } from './db';
 import { deleteWithUndo } from './undo';
 import { fmt, monthLabel, shiftMonth, toDisplay } from './money';
@@ -159,8 +160,13 @@ export function useC() {
     : { bg: '#F7F6F3', surface: '#FFFFFF', text: '#1F2327', sub: '#6B7280', div: '#E7E5E0', accent: '#5E8C7A', pos: '#3F7A63', neg: '#A4584A', onAccent: '#FFFFFF' };
 }
 
+// The floating tab bar (see app/(tabs)/_layout.tsx) sits over the bottom of the screen:
+// its bottom gap (12) + island height (60) + breathing room. Scrolling content must clear it.
+const FLOATING_BAR_CLEARANCE = 12 + 60 + 24;
+
 export function Screen({ children }: { children: ReactNode }) {
   const c = useC();
+  const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: c.bg }}
@@ -169,7 +175,7 @@ export function Screen({ children }: { children: ReactNode }) {
     >
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + FLOATING_BAR_CLEARANCE }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
