@@ -202,10 +202,18 @@ export default function Home() {
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }} style={{ marginBottom: 12 }}>
           {accts.map((a) => (
-            <Card key={a.id} style={{ width: 170, marginBottom: 0, padding: 14 }}>
-              <Text numberOfLines={1} style={{ color: c.sub, fontSize: 13 }}>{a.name}</Text>
-              <Money value={a.balance} />
-            </Card>
+            <Pressable
+              key={a.id}
+              onPress={() => router.push(`/account/${a.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`View details for ${a.name}`}
+              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+            >
+              <Card style={{ width: 170, marginBottom: 0, padding: 14 }}>
+                <Text numberOfLines={1} style={{ color: c.sub, fontSize: 13 }}>{a.name}</Text>
+                <Money value={a.balance} />
+              </Card>
+            </Pressable>
           ))}
         </ScrollView>
       )}
@@ -221,10 +229,18 @@ export default function Home() {
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }} style={{ marginBottom: 12 }}>
           {js.map((j) => (
-            <Card key={j.id} style={{ width: 170, marginBottom: 0, padding: 14 }}>
-              <Text numberOfLines={1} style={{ color: c.sub, fontSize: 13 }}>{j.name}</Text>
-              <Money value={j.balance} />
-            </Card>
+            <Pressable
+              key={j.id}
+              onPress={() => router.push(`/jar/${j.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`View details for ${j.name}`}
+              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+            >
+              <Card key={j.id} style={{ width: 170, marginBottom: 0, padding: 14 }}>
+                <Text numberOfLines={1} style={{ color: c.sub, fontSize: 13 }}>{j.name}</Text>
+                <Money value={j.balance} />
+              </Card>
+            </Pressable>
           ))}
         </ScrollView>
       )}
