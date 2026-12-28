@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useC, useTheme } from '../../src/ui';
 import { QuickEntrySheet } from '../../src/quick-entry-ui';
+import { UndoBar } from '../../src/undo-ui';
 
 const TABS: [string, string][] = [
   ['index', 'Home'],
@@ -292,6 +293,7 @@ export default function TabsLayout() {
           </View>
         </View>
         <QuickEntrySheet visible={quickOpen} onClose={() => setQuickOpen(false)} />
+        <UndoBar />
       </>
     </View>
   );

@@ -59,7 +59,7 @@ export default function Jars() {
                       {detail && <Txt sub style={{ fontSize: 13 }}>{detail}</Txt>}
                     </View>
                   }
-                  right={<Money value={j.is_debt === 1 ? Math.abs(j.balance) : j.balance} />}
+                  right={<Money value={j.is_debt === 1 ? Math.abs(j.balance) : j.balance} tone={j.is_debt === 1 ? (j.balance < 0 ? 'pos' : j.balance > 0 ? 'neg' : undefined) : undefined} />}
                 />
                 {j.id !== UNALLOC && (
                   <View>

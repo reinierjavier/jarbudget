@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { Alert, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import {
   accounts, addAllocation, addExpense, addIncome, addTransfer, cards, categories, createAccount, createCard,
@@ -415,6 +415,116 @@ export default function NewScreen() {
   };
   const showAmount = !['card', 'debt', 'pay-card', 'debt-payment'].includes(k)
     && !(k === 'account' && accountType === 'card');
+  // Choice fields show as chips when there are few options, and as a dropdown when there are many.
+  const ChoiceField = ({ label, items, value, onChange, placeholder }: {
+    label: string;
+    items: { id: string; name: string; section?: string }[];
+    value: string | null;
+    onChange: (id: string) => void;
+    placeholder?: string;
+  }) => (items.length <= 6
+    ? <Pick label={label} items={items} value={value} set={onChange} />
+    : <AccountDropdown label={label} items={items} value={value} onChange={onChange} placeholder={placeholder} />);
+
+  // Expenses lead with a large amount so it is typed first.
+  const amountHero = (
+    <View style={{ alignItems: 'center', marginBottom: 14 }}>
+      <Txt sub style={{ fontSize: 13, marginBottom: 2 }}>Amount</Txt>
+      <TextInput
+        value={amount}
+        onChangeText={setAmount}
+        keyboardType="decimal-pad"
+        placeholder="0.00"
+        placeholderTextColor={palette.sub}
+        accessibilityLabel="Amount"
+        autoFocus={!source}
+        style={{ color: palette.text, fontSize: 40, fontWeight: '600', textAlign: 'center', minWidth: 180, fontVariant: ['tabular-nums'] }}
+      />
+    </View>
+  );
+  const dateBlock = (
+    dated && (
+          <View style={{ marginBottom: 12 }}>
+            <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Date</Txt>
+            <Pressable
+              onPress={openDatePicker}
+              accessibilityRole="button"
+              accessibilityLabel={`Date: ${date}`}
+              accessibilityHint="Opens date picker"
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: palette.bg,
+                borderRadius: 10,
+                padding: 12,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Txt>{date}</Txt>
+              <Txt sub>Change</Txt>
+            </Pressable>
+            {Platform.OS !== 'android' && (
+              <Modal
+                visible={datePickerOpen}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setDatePickerOpen(false)}
+              >
+                <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' }}>
+                  <Pressable
+                    onPress={() => setDatePickerOpen(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close date picker"
+                    style={{ flex: 1 }}
+                  />
+                  <View style={{
+                    backgroundColor: palette.surface,
+                    padding: 16,
+                    paddingBottom: 24,
+                    borderTopLeftRadius: 20,
+                    borderTopRightRadius: 20,
+                  }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Pressable onPress={() => setDatePickerOpen(false)} accessibilityRole="button">
+                        <Txt sub>Cancel</Txt>
+                      </Pressable>
+                      <Txt bold>Select date</Txt>
+                      <Pressable
+                        onPress={() => {
+                          setDate(toDisplay(isoOf(dateDraft)));
+                          setDatePickerOpen(false);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Confirm date"
+                      >
+                        <Txt style={{ color: palette.accent, fontWeight: '600' }}>Done</Txt>
+                      </Pressable>
+                    </View>
+                    <DateTimePicker
+                      value={dateDraft}
+                      mode="date"
+                      display="spinner"
+                      textColor={palette.text}
+                      onValueChange={(_event, selectedDate) => setDateDraft(selectedDate)}
+                    />
+                  </View>
+                </View>
+              </Modal>
+            )}
+          </View>
+        )
+  );
+  const amountBlock = showAmount && (
+    <Field
+      label={k === 'account' ? 'Current balance (optional)' : k === 'jar' || k === 'category' ? 'Monthly budget or target (optional)' : 'Amount'}
+      value={amount}
+      onChangeText={setAmount}
+      keyboardType="decimal-pad"
+      placeholder="0.00"
+    />
+  );
+
   const renderDebtGroup = (title: string, emptyText: string, transactions: typeof debtTransactions) => {
     const selectedInGroup = transactions.filter((transaction) => picked[transaction.id] !== false);
     const allSelected = transactions.length > 0 && selectedInGroup.length === transactions.length;
@@ -466,6 +576,7 @@ export default function NewScreen() {
     <Screen>
       <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
       <Card>
+        {k === 'expense' && amountHero}
         {k === 'account' && (
           <View style={{ marginBottom: 12 }}>
             <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Add as</Txt>
@@ -555,93 +666,15 @@ export default function NewScreen() {
             })}
           </View>
         )}
-        {dated && (
-          <View style={{ marginBottom: 12 }}>
-            <Txt sub style={{ fontSize: 13, marginBottom: 4 }}>Date</Txt>
-            <Pressable
-              onPress={openDatePicker}
-              accessibilityRole="button"
-              accessibilityLabel={`Date: ${date}`}
-              accessibilityHint="Opens date picker"
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                backgroundColor: palette.bg,
-                borderRadius: 10,
-                padding: 12,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Txt>{date}</Txt>
-              <Txt sub>Change</Txt>
-            </Pressable>
-            {Platform.OS !== 'android' && (
-              <Modal
-                visible={datePickerOpen}
-                transparent
-                animationType="slide"
-                onRequestClose={() => setDatePickerOpen(false)}
-              >
-                <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' }}>
-                  <Pressable
-                    onPress={() => setDatePickerOpen(false)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Close date picker"
-                    style={{ flex: 1 }}
-                  />
-                  <View style={{
-                    backgroundColor: palette.surface,
-                    padding: 16,
-                    paddingBottom: 24,
-                    borderTopLeftRadius: 20,
-                    borderTopRightRadius: 20,
-                  }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Pressable onPress={() => setDatePickerOpen(false)} accessibilityRole="button">
-                        <Txt sub>Cancel</Txt>
-                      </Pressable>
-                      <Txt bold>Select date</Txt>
-                      <Pressable
-                        onPress={() => {
-                          setDate(toDisplay(isoOf(dateDraft)));
-                          setDatePickerOpen(false);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel="Confirm date"
-                      >
-                        <Txt style={{ color: palette.accent, fontWeight: '600' }}>Done</Txt>
-                      </Pressable>
-                    </View>
-                    <DateTimePicker
-                      value={dateDraft}
-                      mode="date"
-                      display="spinner"
-                      textColor={palette.text}
-                      onValueChange={(_event, selectedDate) => setDateDraft(selectedDate)}
-                    />
-                  </View>
-                </View>
-              </Modal>
-            )}
-          </View>
-        )}
-        {showAmount && (
-          <Field
-            label={k === 'account' ? 'Current balance (optional)' : k === 'jar' || k === 'category' ? 'Monthly budget or target (optional)' : 'Amount'}
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            placeholder="0.00"
-          />
-        )}
+        {k !== 'expense' && dateBlock}
+        {k !== 'expense' && amountBlock}
 
         {k === 'income' && <AccountDropdown label="Received in" items={accts} value={acct} onChange={setAcct} />}
         {k === 'expense' && (
           <>
             {chosenJar?.is_debt !== 1 && (
               <>
-                <AccountDropdown
+                <ChoiceField
                   label="Paid from"
                   items={sourceItems}
                   value={sourceValue}
@@ -664,10 +697,16 @@ export default function NewScreen() {
             )}
           </>
         )}
-        {k === 'expense' && <AccountDropdown label="Expense JAR" items={jarChoices} value={jar} onChange={setJar} />}
+        {k === 'expense' && <ChoiceField label="Expense JAR" items={jarChoices} value={jar} onChange={setJar} />}
         {k === 'expense' && chosenJar?.is_budget === 1 && (
-          <AccountDropdown label="Category" items={cats.map((c) => ({ id: c.id, name: c.name }))} value={cat} onChange={setCat} />
+          <ChoiceField
+            label="Category"
+            items={[{ id: '', name: 'No category' }, ...cats.map((c) => ({ id: c.id, name: c.name }))]}
+            value={cat ?? ''}
+            onChange={(id) => setCat(id || null)}
+          />
         )}
+        {k === 'expense' && dateBlock}
         {k === 'debt-payment' && (
           <>
             <Pick label="Person" items={activeDebtPersonChoices} value={debtJarId} set={setDebtJarId} />

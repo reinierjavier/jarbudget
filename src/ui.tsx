@@ -5,7 +5,8 @@ import {
   Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle,
   useColorScheme, View, ViewStyle,
 } from 'react-native';
-import { deleteTransaction, getSetting, setSetting, Tx } from './db';
+import { getSetting, setSetting, Tx } from './db';
+import { deleteWithUndo } from './undo';
 import { fmt, monthLabel, shiftMonth, toDisplay } from './money';
 
 type ThemeMode = 'light' | 'dark';
@@ -188,10 +189,11 @@ export function Txt({ children, sub, big, bold, style }: { children?: ReactNode;
   return <Text style={[{ color: sub ? c.sub : c.text, fontSize: big ? 28 : 16, fontWeight: bold ? '600' : '400' }, style]}>{children}</Text>;
 }
 
-export function Money({ value, sign, big, neutral, maskable = true }: { value: number; sign?: boolean; big?: boolean; neutral?: boolean; maskable?: boolean }) {
+export function Money({ value, sign, big, neutral, tone, maskable = true }: { value: number; sign?: boolean; big?: boolean; neutral?: boolean; tone?: 'pos' | 'neg'; maskable?: boolean }) {
   const c = useC();
   const { valuesHidden } = usePrivacy();
-  const color = neutral || value === 0 ? c.sub : value > 0 ? c.pos : c.neg;
+  // tone overrides the sign-based color, for amounts that are always positive but have a direction (e.g. "You owe").
+  const color = tone ? c[tone] : neutral || value === 0 ? c.sub : value > 0 ? c.pos : c.neg;
   return (
     <Text style={{ color, fontSize: big ? 28 : 16, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
       {maskable && valuesHidden ? '••••' : fmt(value, sign)}
@@ -408,11 +410,11 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     }
     if (t.kind === 'income' || t.kind === 'expense') {
       if (!paidDebt) buttons.push({ text: 'Edit', onPress: () => router.push(`/new/${t.kind}?id=${t.id}`) });
-      if (!paidDebt) buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
+      if (!paidDebt) buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteWithUndo(t.id, title)) });
       buttons.push({ text: 'History', onPress: () => router.push(`/history?tx=${t.id}`) });
     }
     if (t.kind !== 'income' && t.kind !== 'expense' && !paidDebt) {
-      buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteTransaction(t.id)) });
+      buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteWithUndo(t.id, title)) });
     }
     buttons.push({ text: 'Close', style: 'cancel' });
     Alert.alert(

@@ -1115,3 +1115,60 @@ export function deleteTransaction(id: string) {
     db.runSync('UPDATE transactions SET deleted = 1 WHERE id = ?', [id]);
   });
 }
+
+// ---------- undo support ----------
+
+export type TxSnapshot = {
+  id: string;
+  postings: { account_id: string; jar_id: string; amount: number }[];
+  debtPostings: { jar_id: string; amount: number }[];
+  paidTxId: string | null;
+  debtPaidTxId: string | null;
+  linkedCharges: string[];
+  linkedDebtTransactions: string[];
+};
+
+// Captures what deleteTransaction removes, so restoreTransaction can put it back.
+export function snapshotTransaction(id: string): TxSnapshot {
+  const row = one<{ paid_tx_id: string | null; debt_paid_tx_id: string | null }>(
+    'SELECT paid_tx_id, debt_paid_tx_id FROM transactions WHERE id = ? AND deleted = 0',
+    [id],
+  );
+  if (!row) throw new Error('This transaction no longer exists.');
+  return {
+    id,
+    postings: db.getAllSync<{ account_id: string; jar_id: string; amount: number }>(
+      'SELECT account_id, jar_id, amount FROM postings WHERE tx_id = ?', [id],
+    ),
+    debtPostings: db.getAllSync<{ jar_id: string; amount: number }>(
+      'SELECT jar_id, amount FROM debt_postings WHERE tx_id = ?', [id],
+    ),
+    paidTxId: row.paid_tx_id,
+    debtPaidTxId: row.debt_paid_tx_id,
+    linkedCharges: db.getAllSync<{ id: string }>('SELECT id FROM transactions WHERE paid_tx_id = ?', [id]).map((r) => r.id),
+    linkedDebtTransactions: db.getAllSync<{ id: string }>(
+      'SELECT id FROM transactions WHERE debt_paid_tx_id = ?', [id],
+    ).map((r) => r.id),
+  };
+}
+
+export function restoreTransaction(s: TxSnapshot) {
+  inTx(() => {
+    db.runSync(
+      'UPDATE transactions SET deleted = 0, paid_tx_id = ?, debt_paid_tx_id = ? WHERE id = ?',
+      [s.paidTxId, s.debtPaidTxId, s.id],
+    );
+    s.postings.forEach((p) => {
+      db.runSync('INSERT INTO postings (tx_id, account_id, jar_id, amount) VALUES (?,?,?,?)', [s.id, p.account_id, p.jar_id, p.amount]);
+    });
+    s.debtPostings.forEach((p) => {
+      db.runSync('INSERT INTO debt_postings (tx_id, jar_id, amount) VALUES (?,?,?)', [s.id, p.jar_id, p.amount]);
+    });
+    s.linkedCharges.forEach((chargeId) => {
+      db.runSync('UPDATE transactions SET paid_tx_id = ? WHERE id = ?', [s.id, chargeId]);
+    });
+    s.linkedDebtTransactions.forEach((debtId) => {
+      db.runSync('UPDATE transactions SET debt_paid_tx_id = ? WHERE id = ?', [s.id, debtId]);
+    });
+  });
+}

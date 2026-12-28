@@ -99,7 +99,7 @@ export default function Debts() {
               </View>
             )}
             right={person.balance !== 0
-              ? <Money value={Math.abs(person.balance)} />
+              ? <Money value={Math.abs(person.balance)} tone={person.balance < 0 ? 'pos' : 'neg'} />
               : <Ionicons name={selectedId === person.id ? 'chevron-up' : 'chevron-down'} size={18} color={c.sub} />}
           />
         </Pressable>
@@ -150,8 +150,8 @@ export default function Debts() {
       <MonthBar value={month} onChange={setMonth} />
       <Card style={{ marginBottom: 12 }}>
         <Txt bold style={{ marginBottom: 6 }}>Debt totals</Txt>
-        <Row left={<Txt sub>Owed to you</Txt>} right={<Money value={totals.owed_to_you} />} />
-        <Row left={<Txt sub>You owe</Txt>} right={<Money value={totals.you_owe} />} />
+        <Row left={<Txt sub>Owed to you</Txt>} right={<Money value={totals.owed_to_you} tone="pos" />} />
+        <Row left={<Txt sub>You owe</Txt>} right={<Money value={totals.you_owe} tone="neg" />} />
       </Card>
       <Txt sub style={{ fontSize: 12, marginBottom: 8 }}>Balances are lifetime totals. The month selector controls when archive or restore takes effect.</Txt>
       <Btn label="Add person" onPress={() => router.push('/new/debt')} />
