@@ -3,6 +3,7 @@
 // Backgrounds are brand colors mixed 55% toward white for a softer, pastel look; text is dark for contrast.
 // Check the base brand colors against each brand's guidelines before release.
 export const ACCOUNT_COLORS = {
+  white: { label: 'White', bg: '#FFFFFF', fg: '#1F2937' },
   gcash: { label: 'GCash', bg: '#8CC4FF', fg: '#1F2937' },
   bdo: { label: 'BDO', bg: '#8CB7D8', fg: '#1F2937' },
   bpi: { label: 'BPI', bg: '#DE9498', fg: '#1F2937' },
@@ -22,6 +23,8 @@ export const ACCOUNT_COLORS = {
 export type AccountColor = keyof typeof ACCOUNT_COLORS;
 export const ACCOUNT_COLOR_KEYS = Object.keys(ACCOUNT_COLORS) as AccountColor[];
 export const DEFAULT_ACCOUNT_COLOR: AccountColor = 'graphite';
+// Color preselected when a new account or credit card is created.
+export const NEW_ITEM_COLOR: AccountColor = 'white';
 
 export const isAccountColor = (value: string): value is AccountColor =>
   Object.prototype.hasOwnProperty.call(ACCOUNT_COLORS, value);

@@ -10,6 +10,8 @@ import {
   transactionSuggestions, updateExpense, updateIncome, UNALLOC,
 } from '../../src/db';
 import { useQuery } from '../../src/store';
+import { AccountColor, NEW_ITEM_COLOR } from '../../src/account-colors';
+import { ColorSwatchRow } from '../../src/color-picker';
 import { fmt, isoOf, parseDate, parseMoney, thisMonth, today, toDisplay } from '../../src/money';
 import { Btn, Card, Chip, Chips, Field, InlineField, Screen, Txt, useC } from '../../src/ui';
 
@@ -206,6 +208,7 @@ export default function NewScreen() {
 
   const [name, setName] = useState(categoryEditing?.name ?? '');
   const [dueDay, setDueDay] = useState('');
+  const [color, setColor] = useState<AccountColor>(NEW_ITEM_COLOR);
   const [desc, setDesc] = useState(source?.description ?? '');
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const suggestions = useQuery(
@@ -351,9 +354,9 @@ export default function NewScreen() {
       need(!duplicate || duplicated, 'This transaction is no longer available to duplicate.');
       const iso = parseDate(date);
       if (k === 'account') {
-        createAccount(name, money(amount), today());
+        createAccount(name, money(amount), today(), color);
       } else if (k === 'card') {
-        createCard(name, Number(dueDay));
+        createCard(name, Number(dueDay), color);
       } else if (k === 'debt') {
         createDebtPerson(name);
       } else if (k === 'jar') {
@@ -545,6 +548,14 @@ export default function NewScreen() {
     />
   );
 
+  // Accounts ask for color after the opening balance; cards ask for it after the due day.
+  const colorBlock = (
+    <View style={{ marginBottom: 12 }}>
+      <Txt sub style={{ fontSize: 13, marginBottom: 8 }}>Color</Txt>
+      <ColorSwatchRow value={color} onChange={setColor} label={k === 'account' ? 'Account color' : 'Credit card color'} />
+    </View>
+  );
+
   const renderDebtGroup = (title: string, emptyText: string, transactions: typeof debtTransactions) => {
     const selectedInGroup = transactions.filter((transaction) => picked[transaction.id] !== false);
     const allSelected = transactions.length > 0 && selectedInGroup.length === transactions.length;
@@ -677,6 +688,7 @@ export default function NewScreen() {
         {k === 'card' && (
           <Field label="Due day of the month (1–31)" value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" placeholder="15" />
         )}
+        {k === 'card' && colorBlock}
         {['income', 'expense', 'transfer'].includes(k) && (() => {
           const noteProps = {
             label: 'Note (optional)',
@@ -724,6 +736,7 @@ export default function NewScreen() {
         )}
         {dateBlock}
         {k !== 'expense' && k !== 'income' && k !== 'transfer' && amountBlock}
+        {k === 'account' && colorBlock}
 
         {k === 'income' && <AccountDropdown inline label="Received in" items={accts} value={acct} onChange={setAcct} />}
         {k === 'expense' && (

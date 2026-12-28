@@ -32,7 +32,7 @@ export function ColorPicker({ value, onChange, label }: { value: AccountColor; o
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: current.bg }} />
+        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: current.bg, borderWidth: 1, borderColor: c.div }} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -71,8 +71,8 @@ export function ColorPicker({ value, onChange, label }: { value: AccountColor; o
                     backgroundColor: option.bg,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    borderWidth: selected ? 2 : 0,
-                    borderColor: c.text,
+                    borderWidth: selected ? 2 : 1,
+                    borderColor: selected ? c.text : c.div,
                   }}
                 >
                   {selected && <Ionicons name="checkmark" size={16} color={option.fg} />}
@@ -83,5 +83,39 @@ export function ColorPicker({ value, onChange, label }: { value: AccountColor; o
         </Pressable>
       </Modal>
     </>
+  );
+}
+
+// The same colors laid out inline, for forms that ask for a color as part of entering something new.
+export function ColorSwatchRow({ value, onChange, label }: { value: AccountColor; onChange: (color: AccountColor) => void; label: string }) {
+  const c = useC();
+  return (
+    <View accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      {ACCOUNT_COLOR_KEYS.map((key) => {
+        const option = ACCOUNT_COLORS[key];
+        const selected = key === value;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => onChange(key)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={`${option.label}${selected ? ', selected' : ''}`}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              backgroundColor: option.bg,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderWidth: selected ? 2 : 1,
+              borderColor: selected ? c.text : c.div,
+            }}
+          >
+            {selected && <Ionicons name="checkmark" size={16} color={option.fg} />}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }

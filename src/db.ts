@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { notify } from './store';
 import { thisMonth } from './money';
-import { AccountColor, colorForIndex, DEFAULT_ACCOUNT_COLOR, isAccountColor } from './account-colors';
+import { AccountColor, colorForIndex, DEFAULT_ACCOUNT_COLOR, isAccountColor, NEW_ITEM_COLOR } from './account-colors';
 
 // Cash movements are transactions with account postings; Debt JAR-only changes use debt_postings.
 // Keeping non-cash debt changes separate prevents expenses paid by another person from changing cash balances.
@@ -618,13 +618,14 @@ export function debtHistory(jarId: string) {
 
 // ---------- mutations (validated; throw Error with a user-facing message) ----------
 
-export function createAccount(name: string, opening: number, date: string) {
+export function createAccount(name: string, opening: number, date: string, color: AccountColor = NEW_ITEM_COLOR) {
   if (!name.trim()) throw new Error('Enter a name for the account.');
+  if (!isAccountColor(color)) throw new Error('Choose a color from the list.');
   inTx(() => {
     const accountId = newId();
     const sortOrder = one<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM accounts')?.next ?? 0;
     db.runSync('INSERT INTO accounts (id, name, sort_order, color) VALUES (?, ?, ?, ?)',
-      [accountId, name.trim(), sortOrder, colorForIndex(sortOrder)]);
+      [accountId, name.trim(), sortOrder, color]);
     if (opening) {
       const t = insertTx({ kind: 'opening', date, description: 'Opening balance', amount: Math.abs(opening), accountId });
       post(t, accountId, UNALLOC, opening);
@@ -947,13 +948,14 @@ export function updateCategoryDetails(
   });
 }
 
-export function createCard(name: string, dueDay: number) {
+export function createCard(name: string, dueDay: number, color: AccountColor = NEW_ITEM_COLOR) {
   if (!name.trim()) throw new Error('Enter a name for the card.');
+  if (!isAccountColor(color)) throw new Error('Choose a color from the list.');
   if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new Error('Enter a due day from 1 to 31.');
   inTx(() => {
     const sortOrder = one<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM cards')?.next ?? 0;
     db.runSync('INSERT INTO cards (id, name, due_day, sort_order, color) VALUES (?,?,?,?,?)',
-      [newId(), name.trim(), dueDay, sortOrder, colorForIndex(sortOrder)]);
+      [newId(), name.trim(), dueDay, sortOrder, color]);
   });
 }
 
