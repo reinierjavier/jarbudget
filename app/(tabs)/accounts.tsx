@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { accounts, cards } from '../../src/db';
+import { accounts, cards, debtTotals } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { Card, Empty, Money, Row, Screen, Txt, useC } from '../../src/ui';
 
@@ -18,9 +18,40 @@ function CreditCardIcon({ color }: { color: string }) {
 export default function Accounts() {
   const list = useQuery(() => accounts());
   const cardList = useQuery(() => cards());
+  const debt = useQuery(() => debtTotals());
   const c = useC();
+
+  const accountsTotal = list.reduce((sum, a) => sum + a.balance, 0);
+  const assets = accountsTotal + debt.owed_to_you;
+  const liabilities = cardList.reduce((sum, card) => sum + card.unpaid, 0) + debt.you_owe;
+  const netWorth = assets - liabilities;
+
   return (
     <Screen>
+      <Card style={{ marginTop: 8, marginBottom: 16, padding: 16 }}>
+        <Txt sub style={{ fontSize: 13 }}>Net worth</Txt>
+        <Money value={netWorth} big />
+        <View
+          style={{
+            flexDirection: 'row',
+            marginTop: 14,
+            paddingTop: 12,
+            borderTopWidth: 1,
+            borderTopColor: c.div,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Txt sub style={{ fontSize: 13 }}>Assets</Txt>
+            <Money value={assets} tone="pos" />
+          </View>
+          <View style={{ width: 1, backgroundColor: c.div, marginHorizontal: 16 }} />
+          <View style={{ flex: 1 }}>
+            <Txt sub style={{ fontSize: 13 }}>Liabilities</Txt>
+            <Money value={liabilities} tone="neg" />
+          </View>
+        </View>
+      </Card>
+
       <Txt bold style={{ marginVertical: 8 }}>Accounts</Txt>
       {list.length === 0 && <Empty text="No accounts yet. Add one from Settings." />}
       {list.map((a) => (
