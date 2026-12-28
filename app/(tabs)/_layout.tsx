@@ -18,16 +18,14 @@ const TABS: [string, string][] = [
 
 const ACTIONS = {
   quick: { label: 'Quick entry', icon: 'flash-outline' as const, path: null },
-  income: { label: 'Income', icon: 'add-circle-outline' as const, path: '/new/income' },
-  expense: { label: 'Expense', icon: 'remove-circle-outline' as const, path: '/new/expense' },
+  entry: { label: 'Income or expense', icon: 'swap-vertical-outline' as const, path: '/new/expense' },
   transfer: { label: 'Transfer', icon: 'swap-horizontal-outline' as const, path: '/new/transfer' },
   debt: { label: 'Debt payment', icon: 'people-outline' as const, path: '/new/debt-payment' },
 };
 
 const ACTION_COLORS = {
   quick: { light: ['#EAF2EE', '#3F6E5C'], dark: ['#24352E', '#B5DCC9'] },
-  income: { light: ['#E7F3EA', '#276443'], dark: ['#254A36', '#B4E2C1'] },
-  expense: { light: ['#F8E9E7', '#963F36'], dark: ['#542D2B', '#F0B0A8'] },
+  entry: { light: ['#EEF0F4', '#4A5568'], dark: ['#2D3340', '#C9D1E0'] },
   transfer: { light: ['#E8F0F8', '#315C85'], dark: ['#293F58', '#B5D2F2'] },
   debt: { light: ['#F8F1DF', '#79591D'], dark: ['#4A3B20', '#F0D28E'] },
 };

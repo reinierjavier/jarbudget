@@ -187,7 +187,10 @@ function ChargeCheckbox({
 export default function NewScreen() {
   const { kind = 'expense', month = thisMonth(), id, duplicate, card: cardParam, person: personParam } =
     useLocalSearchParams<{ kind: string; month?: string; id?: string; duplicate?: string; card?: string; person?: string }>();
-  const k = String(kind);
+  // Income and expense share one form: a tab row at the top switches between them.
+  const routeKind = String(kind);
+  const [entryType, setEntryType] = useState<'income' | 'expense'>(routeKind === 'income' ? 'income' : 'expense');
+  const k = routeKind === 'income' || routeKind === 'expense' ? entryType : routeKind;
   const palette = useC();
   const editing = useMemo(() => (id ? getTransaction(id) : null), [id]);
   const duplicated = useMemo(() => (duplicate ? getTransaction(duplicate) : null), [duplicate]);
@@ -595,38 +598,63 @@ export default function NewScreen() {
     setJar(null);
     setToJar(null);
   };
-  const transferTabs = (
+  // Switching income and expense keeps the amount, date, note and account, and clears the rest.
+  const switchEntryType = (next: 'income' | 'expense') => {
+    if (next === entryType) return;
+    setEntryType(next);
+    setCard(null);
+    setPaidByPerson(false);
+    setDebtJarId(null);
+    setJar(null);
+    setCat(null);
+    setAlloc({});
+  };
+  const segmentTabs = <T extends string>(
+    options: readonly (readonly [T, string])[],
+    active: T,
+    onSelect: (value: T) => void,
+  ) => (
     <View
       accessibilityRole="tablist"
       style={{ flexDirection: 'row', backgroundColor: palette.bg, borderRadius: 12, padding: 4, marginBottom: 16 }}
     >
-      {([['accounts', 'Between accounts'], ['jars', 'Between JARs']] as const).map(([mode, label]) => {
-        const active = transferMode === mode;
+      {options.map(([value, label]) => {
+        const selected = active === value;
         return (
           <Pressable
-            key={mode}
-            onPress={() => switchTransferMode(mode)}
+            key={value}
+            onPress={() => onSelect(value)}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ selected }}
             style={({ pressed }) => ({
               flex: 1,
               paddingVertical: 9,
               borderRadius: 9,
               alignItems: 'center',
-              backgroundColor: active ? palette.surface : 'transparent',
+              backgroundColor: selected ? palette.surface : 'transparent',
               shadowColor: '#000',
-              shadowOpacity: active ? 0.08 : 0,
+              shadowOpacity: selected ? 0.08 : 0,
               shadowRadius: 4,
               shadowOffset: { width: 0, height: 1 },
-              elevation: active ? 2 : 0,
+              elevation: selected ? 2 : 0,
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <Text style={{ color: active ? palette.accent : palette.sub, fontSize: 14, fontWeight: '600' }}>{label}</Text>
+            <Text style={{ color: selected ? palette.accent : palette.sub, fontSize: 14, fontWeight: '600' }}>{label}</Text>
           </Pressable>
         );
       })}
     </View>
+  );
+  const transferTabs = segmentTabs(
+    [['accounts', 'Between accounts'], ['jars', 'Between JARs']] as const,
+    transferMode,
+    switchTransferMode,
+  );
+  const entryTabs = segmentTabs(
+    [['income', 'Income'], ['expense', 'Expense']] as const,
+    entryType,
+    switchEntryType,
   );
 
   return (
@@ -634,6 +662,7 @@ export default function NewScreen() {
       <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
       <Card>
         {k === 'transfer' && !source && transferTabs}
+        {(k === 'income' || k === 'expense') && !source && entryTabs}
         {(k === 'expense' || k === 'income' || k === 'transfer') && amountHero}
         {k === 'account' && (
           <View style={{ marginBottom: 12 }}>
@@ -725,7 +754,7 @@ export default function NewScreen() {
             })}
           </View>
         )}
-        {k !== 'expense' && dateBlock}
+        {dateBlock}
         {k !== 'expense' && k !== 'income' && k !== 'transfer' && amountBlock}
 
         {k === 'income' && <AccountDropdown inline label="Received in" items={accts} value={acct} onChange={setAcct} />}
@@ -779,7 +808,6 @@ export default function NewScreen() {
             placeholder="No category"
           />
         )}
-        {k === 'expense' && dateBlock}
         {k === 'debt-payment' && (
           <>
             <Pick label="Person" items={activeDebtPersonChoices} value={debtJarId} set={setDebtJarId} />
