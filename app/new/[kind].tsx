@@ -206,7 +206,6 @@ export default function NewScreen() {
 
   const [name, setName] = useState(categoryEditing?.name ?? '');
   const [dueDay, setDueDay] = useState('');
-  const [accountType, setAccountType] = useState<'account' | 'card'>('account');
   const [desc, setDesc] = useState(source?.description ?? '');
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const suggestions = useQuery(
@@ -352,8 +351,7 @@ export default function NewScreen() {
       need(!duplicate || duplicated, 'This transaction is no longer available to duplicate.');
       const iso = parseDate(date);
       if (k === 'account') {
-        if (accountType === 'card') createCard(name, Number(dueDay));
-        else createAccount(name, money(amount), today());
+        createAccount(name, money(amount), today());
       } else if (k === 'card') {
         createCard(name, Number(dueDay));
       } else if (k === 'debt') {
@@ -446,8 +444,7 @@ export default function NewScreen() {
       setDatePickerOpen(true);
     }
   };
-  const showAmount = !['card', 'debt', 'pay-card', 'debt-payment'].includes(k)
-    && !(k === 'account' && accountType === 'card');
+  const showAmount = !['card', 'debt', 'pay-card', 'debt-payment'].includes(k);
   // Expenses lead with a large amount so it is typed first.
   const amountHero = (
     <View style={{ alignItems: 'center', marginBottom: 14 }}>
@@ -664,45 +661,11 @@ export default function NewScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : k === 'account' && accountType === 'card' ? 'New credit card' : TITLES[k] ?? 'New' }} />
+      <Stack.Screen options={{ title: id ? `Edit ${k}` : duplicate ? `Duplicate ${k}` : TITLES[k] ?? 'New' }} />
       <Card>
         {k === 'transfer' && !source && transferTabs}
         {(k === 'income' || k === 'expense') && !source && entryTabs}
         {(k === 'expense' || k === 'income' || k === 'transfer') && amountHero}
-        {k === 'account' && (
-          <View style={{ marginBottom: 12 }}>
-            <Txt sub style={{ fontSize: 13, marginBottom: 6 }}>Add as</Txt>
-            <View style={{ flexDirection: 'row', gap: 16 }}>
-              {(['account', 'card'] as const).map((value) => {
-                const checked = accountType === value;
-                return (
-                  <Pressable
-                    key={value}
-                    onPress={() => setAccountType(value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked }}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
-                  >
-                    <View
-                      style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: 10,
-                        borderWidth: 1.5,
-                        borderColor: checked ? palette.accent : palette.div,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {checked && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette.accent }} />}
-                    </View>
-                    <Txt>{value === 'account' ? 'Account' : 'Credit Card'}</Txt>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        )}
         {['account', 'debt', 'jar', 'category', 'card'].includes(k) && (
           <Field
             label="Name"
@@ -711,7 +674,7 @@ export default function NewScreen() {
             placeholder={k === 'account' ? 'e.g. BDO' : k === 'card' ? 'e.g. BPI Visa' : k === 'debt' ? 'e.g. Ana' : k === 'jar' ? 'e.g. Baby Savings' : 'e.g. Electricity'}
           />
         )}
-        {(k === 'card' || (k === 'account' && accountType === 'card')) && (
+        {k === 'card' && (
           <Field label="Due day of the month (1–31)" value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" placeholder="15" />
         )}
         {['income', 'expense', 'transfer'].includes(k) && (() => {
