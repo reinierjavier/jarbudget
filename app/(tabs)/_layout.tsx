@@ -35,7 +35,7 @@ const ALL_ACTIONS = Object.keys(ACTIONS) as (keyof typeof ACTIONS)[];
 const ISLAND_HEIGHT = 60;
 const ISLAND_BOTTOM_GAP = 12;
 const ISLAND_PADDING = 8;
-const TAB_WIDTH = 58;
+const TAB_WIDTH = 68;
 const ISLAND_WIDTH = TABS.length * TAB_WIDTH + ISLAND_PADDING * 2;
 
 // The + button sits on the same row as the island, outside of it.
