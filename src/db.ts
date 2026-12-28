@@ -419,7 +419,7 @@ export const debtPeople = (month: string, includeArchived = false) =>
     (SELECT COUNT(*) FROM transactions t
       WHERE t.debt_jar_id = j.id AND t.kind = 'expense'
         AND t.debt_paid_tx_id IS NULL AND t.deleted = 0
-        AND (t.paid_by_person = 1 OR (t.card_id IS NOT NULL AND t.paid_tx_id IS NOT NULL))) AS unpaid_debt_transactions,
+        AND (t.paid_by_person = 1 OR t.account_id IS NOT NULL OR (t.card_id IS NOT NULL AND t.paid_tx_id IS NOT NULL))) AS unpaid_debt_transactions,
     COALESCE((SELECT s.archived FROM jar_archive s
       WHERE s.jar_id = j.id AND s.effective_month <= ? ORDER BY s.effective_month DESC LIMIT 1), 0) AS is_archived
     FROM jars j
@@ -479,7 +479,7 @@ export const unpaidDebtTransactions = (debtJarId: string) =>
     FROM transactions x
     WHERE x.debt_jar_id = ? AND x.kind = 'expense'
       AND x.debt_paid_tx_id IS NULL AND x.deleted = 0
-      AND (x.paid_by_person = 1 OR (x.card_id IS NOT NULL AND x.paid_tx_id IS NOT NULL))
+      AND (x.paid_by_person = 1 OR x.account_id IS NOT NULL OR (x.card_id IS NOT NULL AND x.paid_tx_id IS NOT NULL))
     ORDER BY x.date, x.rowid`, [debtJarId]);
 
 export function getTransaction(id: string): TxDetail | null {
@@ -1011,9 +1011,6 @@ function checkExpense(e: ExpenseInput) {
     if (!activePerson) throw new Error('Choose an active Debt JAR for this expense.');
     if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [e.jarId])?.is_debt === 1) {
       throw new Error('Choose a regular expense JAR, separate from the Debt JAR.');
-    }
-    if (!e.paidByPerson && !e.cardId) {
-      throw new Error('Debt JARs take card charges or expenses paid by the person. Pay people back with Settle debts.');
     }
   }
   if (e.categoryId && !one<{ is_budget: number }>('SELECT is_budget FROM jars WHERE id = ?', [e.jarId])?.is_budget) {
