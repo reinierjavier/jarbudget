@@ -1,5 +1,21 @@
 import { Stack } from 'expo-router';
-import { Card, Chip, Chips, Screen, Txt, usePrivacy, useTheme } from '../../src/ui';
+import { Pressable, View } from 'react-native';
+import { Card, Row, Screen, Txt, useC, usePrivacy, useTheme } from '../../src/ui';
+
+function RoundToggle({ value, onChange, label }: { value: boolean; onChange: (next: boolean) => void; label: string }) {
+  const c = useC();
+  return (
+    <Pressable
+      onPress={() => onChange(!value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      style={{ width: 56, height: 32, borderRadius: 16, padding: 3, justifyContent: 'center', backgroundColor: value ? c.accent : c.div }}
+    >
+      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.surface, alignSelf: value ? 'flex-end' : 'flex-start' }} />
+    </Pressable>
+  );
+}
 
 export default function AppearanceSettings() {
   const { mode, setMode } = useTheme();
@@ -9,20 +25,26 @@ export default function AppearanceSettings() {
     <Screen>
       <Stack.Screen options={{ title: 'Appearance' }} />
       <Card>
-        <Txt bold>Display values</Txt>
-        <Txt sub style={{ marginVertical: 8 }}>Choose whether amounts are visible throughout the app.</Txt>
-        <Chips>
-          <Chip label="Show" active={!valuesHidden} onPress={() => setValuesHidden(false)} />
-          <Chip label="Hide" active={valuesHidden} onPress={() => setValuesHidden(true)} />
-        </Chips>
+        <Row
+          left={
+            <>
+              <Txt bold>Display values</Txt>
+              <Txt sub style={{ fontSize: 13, marginTop: 2 }}>Show amounts throughout the app.</Txt>
+            </>
+          }
+          right={<RoundToggle value={!valuesHidden} onChange={(show) => setValuesHidden(!show)} label="Display values" />}
+        />
       </Card>
       <Card>
-        <Txt bold>Theme</Txt>
-        <Txt sub style={{ marginVertical: 8 }}>Choose the app theme.</Txt>
-        <Chips>
-          <Chip label="Light" active={mode === 'light'} onPress={() => setMode('light')} />
-          <Chip label="Dark" active={mode === 'dark'} onPress={() => setMode('dark')} />
-        </Chips>
+        <Row
+          left={
+            <>
+              <Txt bold>Dark theme</Txt>
+              <Txt sub style={{ fontSize: 13, marginTop: 2 }}>Use the dark app theme.</Txt>
+            </>
+          }
+          right={<RoundToggle value={mode === 'dark'} onChange={(dark) => setMode(dark ? 'dark' : 'light')} label="Dark theme" />}
+        />
       </Card>
     </Screen>
   );
