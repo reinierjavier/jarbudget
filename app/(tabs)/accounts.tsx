@@ -112,7 +112,7 @@ export default function Accounts() {
 
   return (
     <Screen>
-      <View style={{ backgroundColor: c.surface, borderRadius: 22, padding: 18, marginTop: 8, marginBottom: 22 }}>
+      <View style={{ backgroundColor: `${c.accent}14`, borderWidth: 1, borderColor: `${c.accent}33`, borderRadius: 22, padding: 18, marginTop: 8, marginBottom: 22 }}>
         <Txt sub style={{ fontSize: 13 }}>Net worth</Txt>
         <Money value={netWorth} big />
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
