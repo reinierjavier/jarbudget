@@ -1,7 +1,7 @@
 // Quick entry: a bottom sheet opened from the "+" menu. Type an entry and press Done to save it.
 // If the note, category, or account is missing or unclear, the sheet shows a confirmation view first.
 import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accounts, addExpense, cards, categories } from './db';
 import { fmt, today, toDisplay } from './money';
@@ -154,6 +154,7 @@ export function QuickEntrySheet({ visible, onClose }: { visible: boolean; onClos
 
   const confirmView = pending && (
     <>
+      <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
       <Txt bold style={{ fontSize: 18, marginBottom: 12 }}>Record expense</Txt>
 
       <Txt sub style={{ fontSize: 13 }}>Amount</Txt>
@@ -216,6 +217,7 @@ export function QuickEntrySheet({ visible, onClose }: { visible: boolean; onClos
         ))}
       </Chips>
 
+      </ScrollView>
       <View style={{ marginTop: 8 }}>
         <Btn label="Save expense" onPress={confirmPending} />
         <Btn ghost label="Back" onPress={() => setPending(null)} />

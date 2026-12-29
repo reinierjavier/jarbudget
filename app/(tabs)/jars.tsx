@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { debtPeople, jars, UNALLOC } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, thisMonth } from '../../src/money';
-import { Card, Empty, FundingProgress, MonthBar, Money, Row, Screen, Txt } from '../../src/ui';
+import { Btn, Card, Empty, FundingProgress, MonthBar, Money, Row, Screen, Txt } from '../../src/ui';
 
 export default function Jars() {
   const [month, setMonth] = useState(thisMonth());
@@ -78,6 +78,7 @@ export default function Jars() {
           </View>
         );
       })}
+      <Btn label="Add JAR" onPress={() => router.push('/new/jar')} />
     </Screen>
   );
 }

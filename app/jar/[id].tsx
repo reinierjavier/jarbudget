@@ -93,7 +93,7 @@ export default function JarDetails() {
                 </Card>
               )}
               <Btn
-                label="Settle payment"
+                label="Settle"
                 small
                 ghost
                 onPress={() => router.push(`/new/debt-payment?person=${encodeURIComponent(jar.id)}`)}

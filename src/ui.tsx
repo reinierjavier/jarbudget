@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle,
+  Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, TextInputProps, TextStyle,
   useColorScheme, View, ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -156,8 +156,8 @@ export function useC() {
   const { mode } = useTheme();
   const dark = mode === 'dark';
   return dark
-    ? { bg: '#121417', surface: '#1B1F24', text: '#E9EBEE', sub: '#9AA3AE', div: '#2A3038', accent: '#8FB8A6', pos: '#8FC7AE', neg: '#D9907F', onAccent: '#121417' }
-    : { bg: '#F7F6F3', surface: '#FFFFFF', text: '#1F2327', sub: '#6B7280', div: '#E7E5E0', accent: '#5E8C7A', pos: '#3F7A63', neg: '#A4584A', onAccent: '#FFFFFF' };
+    ? { bg: '#121417', surface: '#1B1F24', text: '#E9EBEE', sub: '#9AA3AE', div: '#2A3038', accent: '#8FB8A6', pos: '#8FC7AE', neg: '#D9907F', warn: '#E1B25B', onAccent: '#121417' }
+    : { bg: '#F7F6F3', surface: '#FFFFFF', text: '#1F2327', sub: '#5F6672', div: '#E7E5E0', accent: '#4A7564', pos: '#3F7A63', neg: '#A4584A', warn: '#9A6B12', onAccent: '#FFFFFF' };
 }
 
 // The floating tab bar (see app/(tabs)/_layout.tsx) sits over the bottom of the screen:
@@ -365,6 +365,71 @@ export const KIND_LABEL: Record<string, string> = {
   debt_offset: 'Debt offset',
 };
 
+// Bottom sheet for row actions. Unlike Alert.alert, it has no button limit, so it behaves the same on iOS and Android.
+export type SheetAction = { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void };
+export function ActionSheet({ visible, title, message, actions, onClose }: {
+  visible: boolean;
+  title: string;
+  message?: string;
+  actions: SheetAction[];
+  onClose: () => void;
+}) {
+  const c = useC();
+  const insets = useSafeAreaInsets();
+  const all: SheetAction[] = [...actions, { text: 'Cancel', style: 'cancel' }];
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' }}>
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1 }} />
+        <View
+          style={{
+            backgroundColor: c.surface,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
+            paddingHorizontal: 18,
+            paddingTop: 18,
+            paddingBottom: insets.bottom + 18,
+            maxHeight: '85%',
+          }}
+        >
+          <Txt bold style={{ fontSize: 17 }}>{title}</Txt>
+          {message ? <Txt sub style={{ fontSize: 14, marginTop: 4 }}>{message}</Txt> : null}
+          <ScrollView style={{ marginTop: 8 }}>
+            {all.map((action) => (
+              <Pressable
+                key={action.text}
+                onPress={() => {
+                  onClose();
+                  action.onPress?.();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={action.text}
+                style={({ pressed }) => ({
+                  paddingVertical: 14,
+                  borderTopWidth: 1,
+                  borderTopColor: c.div,
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <Text
+                  style={{
+                    color: action.style === 'destructive' ? c.neg : action.style === 'cancel' ? c.sub : c.text,
+                    fontSize: 16,
+                    fontWeight: action.style === 'cancel' ? '600' : '500',
+                    textAlign: 'center',
+                  }}
+                >
+                  {action.text}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 // One transaction row. Tap for Edit (income and expense) or Delete. Deletion recalculates every balance.
 export function TxRow({ t, maskable = true, compact = false, singleLine = false, dayOnly = false, grouped = false, aligned = false, monthDay = false, hideDate = false, shortTransfer = false, hideExpenseAccount = false, standardSpacing = false, jarContextId }: { t: Tx; maskable?: boolean; compact?: boolean; singleLine?: boolean; dayOnly?: boolean; grouped?: boolean; aligned?: boolean; monthDay?: boolean; hideDate?: boolean; shortTransfer?: boolean; hideExpenseAccount?: boolean; standardSpacing?: boolean; jarContextId?: string }) {
   const { valuesHidden } = usePrivacy();
@@ -422,7 +487,8 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
       Alert.alert('Can’t change this', e instanceof Error ? e.message : 'Something went wrong.');
     }
   };
-  const onPress = () => {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const buildActions = () => {
     const buttons: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
     if (['income', 'expense', 'transfer', 'allocation'].includes(t.kind)) {
       const duplicateKind = t.kind === 'allocation' ? 'allocate' : t.kind;
@@ -439,14 +505,14 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
     if (t.kind !== 'income' && t.kind !== 'expense' && !paidDebt) {
       buttons.push({ text: 'Delete', style: 'destructive', onPress: () => run(() => deleteWithUndo(t.id, title)) });
     }
-    buttons.push({ text: 'Close', style: 'cancel' });
-    Alert.alert(
-      KIND_LABEL[t.kind],
-      paidDebt ? 'This expense has been settled. Duplicate it or delete the debt payment to unlock editing.' : title,
-      buttons,
-    );
+    return buttons;
   };
+  const onPress = () => setSheetOpen(true);
+  const sheetMessage = paidDebt
+    ? 'This expense has been settled. Duplicate it or delete the debt payment to unlock editing.'
+    : title;
   return (
+    <>
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
@@ -509,5 +575,13 @@ export function TxRow({ t, maskable = true, compact = false, singleLine = false,
         />
       </Card>
     </Pressable>
+    <ActionSheet
+      visible={sheetOpen}
+      title={KIND_LABEL[t.kind]}
+      message={sheetMessage}
+      actions={buildActions()}
+      onClose={() => setSheetOpen(false)}
+    />
+    </>
   );
 }

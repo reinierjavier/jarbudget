@@ -1,11 +1,18 @@
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
+import { View } from 'react-native';
 import '../src/db'; // opens the database and creates the schema before any screen runs
 import '../src/history'; // records changes to income and expenses
 import { useC } from '../src/ui';
+import { UndoBar } from '../src/undo-ui';
+
+// Screens that show the floating tab bar.
+const TAB_PATHS = ['/', '/accounts', '/jars', '/activity'];
 
 export default function Root() {
   const c = useC();
+  const pathname = usePathname();
   return (
+    <View style={{ flex: 1 }}>
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: c.surface },
@@ -31,5 +38,7 @@ export default function Root() {
       <Stack.Screen name="manage-dictionary" options={{ title: 'Quick entry rules', headerBackTitle: 'Settings' }} />
       <Stack.Screen name="history" options={{ title: 'Change history' }} />
     </Stack>
+    <UndoBar aboveTabBar={TAB_PATHS.includes(pathname)} />
+    </View>
   );
 }

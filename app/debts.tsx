@@ -119,7 +119,7 @@ export default function Debts() {
             </View>
             {!archived && (person.balance !== 0 || person.unpaid_debt_transactions > 0) && (
               <Btn
-                label="Settle payment"
+                label="Settle"
                 small
                 ghost
                 onPress={() => router.push(`/new/debt-payment?person=${encodeURIComponent(person.id)}`)}
@@ -132,7 +132,7 @@ export default function Debts() {
             )}
             {!archived && (
               <Txt sub style={{ fontSize: 12, marginTop: 6, marginBottom: 8 }}>
-                To record an expense, use Add Expense and select this person under Debt person.
+                To record an expense someone else paid, choose this person under Paid from on the expense form.
               </Txt>
             )}
             <Txt bold style={{ marginBottom: 4 }}>History</Txt>

@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { accounts, cards, categories, debtTotals, jars, monthSpend, transactions } from '../../src/db';
 import { useQuery } from '../../src/store';
 import { fmt, isoOf, shiftMonth, thisMonth } from '../../src/money';
-import { Card, Empty, Money, Row, Screen, Txt, useC } from '../../src/ui';
+import { Card, Empty, Money, PrivacyToggle, Row, Screen, Txt, useC, usePrivacy } from '../../src/ui';
 
 // Segment colors for the spending bar. They are readable on both light and dark surfaces.
 const SEGMENT_COLORS = ['#5E8C7A', '#D9907F', '#E1B25B', '#6E8FBF', '#A07FC0', '#8A8F98'];
@@ -61,6 +61,7 @@ function ActionTile({ label, icon, onPress }: { label: string; icon: keyof typeo
 
 export default function Home() {
   const c = useC();
+  const { formatAmount } = usePrivacy();
   const accts = useQuery(() => accounts());
   const js = useQuery(() => jars(thisMonth()).filter((jar) => jar.is_debt !== 1));
   const debts = useQuery(() => debtTotals());
@@ -94,8 +95,13 @@ export default function Home() {
 
   return (
     <Screen>
-      <Txt sub style={{ fontSize: 12, letterSpacing: 0.8 }}>{dateLabel}</Txt>
-      <Txt bold style={{ fontSize: 24, marginBottom: 12 }}>{greeting()}</Txt>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Txt sub style={{ fontSize: 12, letterSpacing: 0.8 }}>{dateLabel}</Txt>
+          <Txt bold style={{ fontSize: 24 }}>{greeting()}</Txt>
+        </View>
+        <PrivacyToggle />
+      </View>
 
       <Card style={{ padding: 18, backgroundColor: `${c.accent}14`, borderWidth: 1, borderColor: `${c.accent}33` }}>
         <Txt sub style={{ fontSize: 13 }}>Total household money</Txt>
@@ -142,7 +148,7 @@ export default function Home() {
         <ActionTile label="Income" icon="add-circle-outline" onPress={() => router.push('/new/income')} />
         <ActionTile label="Expense" icon="remove-circle-outline" onPress={() => router.push('/new/expense')} />
         <ActionTile label="Transfer" icon="swap-horizontal-outline" onPress={() => router.push('/new/transfer')} />
-        <ActionTile label="Debt payment" icon="people-outline" onPress={() => router.push('/new/debt-payment')} />
+        <ActionTile label="Settle debt" icon="people-outline" onPress={() => router.push('/new/debt-payment')} />
       </View>
 
       <Txt bold style={{ marginVertical: 8 }}>Spending this month</Txt>
@@ -280,9 +286,9 @@ export default function Home() {
       )}
 
       <Pressable
-        onPress={() => router.navigate('/jars')}
+        onPress={() => router.navigate('/debts')}
         accessibilityRole="button"
-        accessibilityLabel={`Debt totals. Owed to you ${fmt(debts.owed_to_you)}; you owe ${fmt(debts.you_owe)}. Open JARs tab.`}
+        accessibilityLabel={`Debt totals. Owed to you ${formatAmount(debts.owed_to_you)}; you owe ${formatAmount(debts.you_owe)}. Open debts.`}
       >
         <Card>
           <Txt bold style={{ marginBottom: 8 }}>Debts</Txt>

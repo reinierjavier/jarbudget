@@ -4,8 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPendingUndo, subscribeUndo, undoDelete } from './undo';
 import { useC } from './ui';
 
-// Snackbar shown above the floating tab bar after a delete. Shown on the tab screens only.
-export function UndoBar() {
+// Snackbar shown after a delete. Mounted once in the root layout, so it appears on every screen.
+// On tab screens it sits above the floating tab bar; elsewhere it sits near the bottom edge.
+export function UndoBar({ aboveTabBar = false }: { aboveTabBar?: boolean }) {
   const c = useC();
   const insets = useSafeAreaInsets();
   const [pending, setPending] = useState(getPendingUndo());
@@ -15,7 +16,7 @@ export function UndoBar() {
   if (!pending) return null;
 
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 84 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + (aboveTabBar ? 84 : 16) }}>
       <View
         style={{
           flexDirection: 'row',

@@ -17,7 +17,7 @@ import { Btn, Card, Chip, Chips, Field, InlineField, Screen, Txt, useC } from '.
 
 const TITLES: Record<string, string> = {
   income: 'Income', expense: 'Expense', transfer: 'Transfer', allocate: 'Transfer',
-  account: 'New account', debt: 'Add person', 'debt-payment': 'Debt payment', jar: 'New JAR',
+  account: 'New account', debt: 'Add person', 'debt-payment': 'Debt settlement', jar: 'New JAR',
   category: 'Category budget', card: 'New credit card', 'pay-card': 'Pay card',
 };
 

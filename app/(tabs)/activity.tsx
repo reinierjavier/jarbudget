@@ -4,12 +4,12 @@ import { View } from 'react-native';
 import { transactions } from '../../src/db';
 import type { Tx } from '../../src/db';
 import { useQuery } from '../../src/store';
-import { dayLabel, fmt, thisMonth } from '../../src/money';
-import { Btn, Chip, Chips, Empty, Field, MonthBar, Screen, Txt, TxRow } from '../../src/ui';
+import { dayLabel, thisMonth } from '../../src/money';
+import { Btn, Chip, Chips, Empty, Field, MonthBar, Screen, Txt, TxRow, usePrivacy } from '../../src/ui';
 
 const FILTERS: [string, string][] = [
   ['all', 'All'], ['income', 'Income'], ['expense', 'Expense'], ['transfer', 'Transfer'],
-  ['allocation', 'JAR Transfer'], ['card_payment', 'Card payment'], ['debt', 'Debt payments'], ['opening', 'Opening'],
+  ['allocation', 'JAR Transfer'], ['card_payment', 'Card payment'], ['debt', 'Debt settlements'], ['opening', 'Opening'],
 ];
 
 // Search covers description, account, JAR, and category names.
@@ -24,6 +24,7 @@ export default function Activity() {
   const [month, setMonth] = useState(thisMonth());
   const [type, setType] = useState('all');
   const [query, setQuery] = useState('');
+  const { formatAmount } = usePrivacy();
   const list = useQuery(() => transactions(month), [month]);
 
   const shown = list.filter((t) => (
@@ -49,7 +50,7 @@ export default function Activity() {
         {FILTERS.map(([v, l]) => <Chip key={v} label={l} active={type === v} onPress={() => setType(v)} />)}
       </Chips>
       <Txt sub style={{ fontSize: 13, marginBottom: 8 }}>
-        {`Income ${fmt(income)} · Expenses ${fmt(spent)} · ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}
+        {`Income ${formatAmount(income)} · Expenses ${formatAmount(spent)} · ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}
       </Txt>
       {shown.length === 0 && (
         <Empty text={list.length === 0 ? 'No activity this month. Record income or an expense to get started.' : 'Nothing matches these filters.'} />
@@ -57,7 +58,7 @@ export default function Activity() {
       {Object.entries(days).map(([date, rows]) => (
         <View key={date}>
           <Txt sub style={{ fontSize: 13, marginVertical: 6 }}>{dayLabel(date)}</Txt>
-          {rows.map((t) => <TxRow key={t.id} t={t} maskable={false} hideDate />)}
+          {rows.map((t) => <TxRow key={t.id} t={t} hideDate />)}
         </View>
       ))}
     </Screen>
