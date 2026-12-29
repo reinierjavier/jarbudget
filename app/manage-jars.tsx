@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { archiveJar, jars, restoreJar, saveJarDetails, setBudgetJar, UNALLOC } from '../src/db';
 import type { Jar } from '../src/db';
@@ -15,10 +15,39 @@ const draftFor = (jar: Jar): JarDraft => ({
   type: jar.type === 'fixed' ? 'fixed' : 'rollover',
   target: targetText(jar.target),
 });
+const isRegular = (jar: Jar) => jar.id !== UNALLOC && jar.is_debt !== 1;
+
+function Chip({ label, selected, onPress, role, accessibilityLabel }: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  role: 'radio' | 'button';
+  accessibilityLabel: string;
+}) {
+  const c = useC();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={role}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: selected, selected }}
+      style={{
+        borderWidth: 1,
+        borderColor: selected ? c.accent : c.div,
+        backgroundColor: selected ? c.accent : 'transparent',
+        borderRadius: 14,
+        paddingVertical: 4,
+        paddingHorizontal: 8,
+      }}
+    >
+      <Text style={{ color: selected ? c.onAccent : c.text, fontSize: 12 }}>{label}</Text>
+    </Pressable>
+  );
+}
 
 export default function ManageJars() {
   const [month, setMonth] = useState(thisMonth());
-  const items = useQuery(() => jars(month, true).filter((jar) => jar.id !== UNALLOC && jar.is_debt !== 1), [month]);
+  const items = useQuery(() => jars(month, true).filter(isRegular), [month]);
   const activeItems = items.filter((jar) => jar.is_archived !== 1);
   const [drafts, setDrafts] = useState<Record<string, JarDraft>>(() => Object.fromEntries(
     activeItems.map((jar) => [jar.id, draftFor(jar)]),
@@ -35,11 +64,74 @@ export default function ManageJars() {
     });
   }, [items]);
 
-  const changeMonth = (nextMonth: string) => {
-    const nextItems = jars(nextMonth, true).filter((jar) => jar.id !== UNALLOC && jar.is_debt !== 1 && jar.is_archived !== 1);
+  const draftOf = (jar: Jar) => drafts[jar.id] ?? draftFor(jar);
+  const updateDraft = (jar: Jar, patch: Partial<JarDraft>) => setDrafts((current) => ({
+    ...current,
+    [jar.id]: { ...(current[jar.id] ?? draftFor(jar)), ...patch },
+  }));
+
+  const changedItems = activeItems.filter((jar) => {
+    const draft = draftOf(jar);
+    const base = draftFor(jar);
+    return draft.name !== base.name || draft.type !== base.type || draft.target !== base.target;
+  });
+  const hasChanges = changedItems.length > 0;
+
+  const resetChanges = (nextItems: Jar[]) => {
     setDrafts(Object.fromEntries(nextItems.map((jar) => [jar.id, draftFor(jar)])));
+  };
+
+  const saveChanges = () => {
+    try {
+      const updates = changedItems.map((jar) => {
+        const draft = draftOf(jar);
+        if (!draft.name.trim()) throw new Error('Every JAR needs a name.');
+        const value = draft.target.trim();
+        const amount = value ? parseMoney(value) : null;
+        if (value && amount === null) throw new Error('Enter a target like 1,234.50.');
+        return { jar, name: draft.name.trim(), type: draft.type, target: amount };
+      });
+      updates.forEach(({ jar, name, type, target }) => {
+        saveJarDetails(jar.id, month, { name, type, target });
+      });
+      setDrafts((current) => ({
+        ...current,
+        ...Object.fromEntries(updates.map(({ jar, name, type, target }) => [
+          jar.id,
+          { name, type, target: targetText(target) },
+        ])),
+      }));
+      return true;
+    } catch (error) {
+      Alert.alert('Could not save JARs', error instanceof Error ? error.message : 'Something went wrong.');
+      return false;
+    }
+  };
+
+  const loadMonth = (nextMonth: string) => {
+    resetChanges(jars(nextMonth, true).filter((jar) => isRegular(jar) && jar.is_archived !== 1));
     setMonth(nextMonth);
   };
+
+  const selectMonth = (nextMonth: string) => {
+    if (!hasChanges) {
+      loadMonth(nextMonth);
+      return;
+    }
+    Alert.alert('Unsaved changes', 'Save or discard your JAR changes before changing months?', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => loadMonth(nextMonth) },
+      { text: 'Save', onPress: () => { if (saveChanges()) loadMonth(nextMonth); } },
+    ]);
+  };
+
+  usePreventRemove(hasChanges, ({ repeat }) => {
+    Alert.alert('Unsaved changes', 'Save or discard your JAR changes before leaving?', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => { resetChanges(activeItems); repeat(); } },
+      { text: 'Save', onPress: () => { if (saveChanges()) repeat(); } },
+    ]);
+  });
 
   const chooseBudget = (jarId: string) => {
     try {
@@ -49,30 +141,7 @@ export default function ManageJars() {
     }
   };
 
-  const saveDetails = (jarId: string) => {
-    const draft = drafts[jarId];
-    if (!draft?.name.trim()) {
-      Alert.alert('Name required', 'Enter a name for the JAR.');
-      return;
-    }
-    const value = draft.target.trim();
-    const amount = value ? parseMoney(value) : null;
-    if (value && amount === null) {
-      Alert.alert('Invalid target', 'Enter an amount like 1,234.50.');
-      return;
-    }
-    try {
-      saveJarDetails(jarId, month, { name: draft.name, type: draft.type, target: amount });
-      setDrafts((current) => ({
-        ...current,
-        [jarId]: { ...draft, name: draft.name.trim(), target: targetText(amount) },
-      }));
-    } catch (error) {
-      Alert.alert('Could not save JAR', error instanceof Error ? error.message : 'Something went wrong.');
-    }
-  };
-
-  const archive = (jar: typeof items[number]) => {
+  const archive = (jar: Jar) => {
     if (jar.is_budget === 1) {
       Alert.alert('Change the Budget JAR first', 'Choose another active JAR as the Budget JAR before archiving this one.');
       return;
@@ -97,7 +166,7 @@ export default function ManageJars() {
     );
   };
 
-  const restore = (jar: typeof items[number]) => {
+  const restore = (jar: Jar) => {
     Alert.alert(
       'Restore JAR?',
       `${jar.name} will be available from ${month} onward.`,
@@ -123,21 +192,25 @@ export default function ManageJars() {
 
   return (
     <Screen>
-      <MonthBar value={month} onChange={changeMonth} />
+      <MonthBar value={month} onChange={selectMonth} />
       {items.length === 0 ? (
         <Empty text="No regular JARs to manage here. Debt JARs are managed from the JARs page." />
       ) : (
         <>
+          {activeItems.length > 0 && (
+            <Txt sub style={{ fontSize: 12, marginBottom: 4 }}>Edit names, targets and types, then tap Save changes.</Txt>
+          )}
           {activeItems.length === 0 && <Empty text="No active JARs for this month." />}
           {items.map((jar) => {
             const archived = jar.is_archived === 1;
+            const draft = draftOf(jar);
             return (
               <Card key={jar.id} style={{ padding: 12 }}>
                 {archived ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View style={{ flex: 1 }}>
-                        <Txt bold>{jar.name}</Txt>
-                        <Txt sub style={{ fontSize: 13 }}>Archived</Txt>
+                      <Txt bold>{jar.name}</Txt>
+                      <Txt sub style={{ fontSize: 13 }}>Archived</Txt>
                     </View>
                     <Pressable
                       onPress={() => restore(jar)}
@@ -157,81 +230,76 @@ export default function ManageJars() {
                     </Pressable>
                   </View>
                 ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TextInput
-                      value={drafts[jar.id]?.name ?? jar.name}
-                      onChangeText={(name) => setDrafts((current) => ({
-                        ...current,
-                        [jar.id]: { ...(current[jar.id] ?? draftFor(jar)), name },
-                      }))}
-                      accessibilityLabel={`JAR name for ${jar.name}`}
-                      placeholder="JAR name"
-                      placeholderTextColor={c.sub}
-                      style={{
-                        flex: 1,
-                        minWidth: 50,
-                        height: 36,
-                        borderRadius: 8,
-                        paddingHorizontal: 8,
-                        backgroundColor: c.bg,
-                        color: c.text,
-                        fontSize: 15,
-                        fontWeight: '600',
-                      }}
-                    />
-                    <TextInput
-                      value={drafts[jar.id]?.target ?? targetText(jar.target)}
-                      onChangeText={(target) => setDrafts((current) => ({
-                        ...current,
-                        [jar.id]: { ...(current[jar.id] ?? draftFor(jar)), target },
-                      }))}
-                      onEndEditing={({ nativeEvent }) => {
-                        const amount = parseMoney(nativeEvent.text);
-                        if (amount !== null) {
-                          setDrafts((current) => ({
-                            ...current,
-                            [jar.id]: { ...(current[jar.id] ?? draftFor(jar)), target: targetText(amount) },
-                          }));
-                        }
-                      }}
-                      accessibilityLabel={`Monthly target for ${drafts[jar.id]?.name ?? jar.name}`}
-                      keyboardType="decimal-pad"
-                      placeholder="Target"
-                      placeholderTextColor={c.sub}
-                      style={{
-                        width: 88,
-                        height: 36,
-                        borderRadius: 8,
-                        paddingHorizontal: 8,
-                        backgroundColor: c.bg,
-                        color: c.text,
-                        fontSize: 14,
-                        textAlign: 'right',
-                        fontVariant: ['tabular-nums'],
-                      }}
-                    />
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                      <Pressable
-                        onPress={() => saveDetails(jar.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Save changes to ${drafts[jar.id]?.name ?? jar.name}`}
-                        style={({ pressed }) => ({
-                          width: 32,
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TextInput
+                        value={draft.name}
+                        onChangeText={(name) => updateDraft(jar, { name })}
+                        accessibilityLabel={`JAR name for ${jar.name}`}
+                        placeholder="JAR name"
+                        placeholderTextColor={c.sub}
+                        style={{
+                          flex: 1,
+                          minWidth: 50,
                           height: 36,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          opacity: pressed ? 0.65 : 1,
-                        })}
-                      >
-                        <Ionicons name="save-outline" size={20} color={c.accent} />
-                      </Pressable>
+                          borderRadius: 8,
+                          paddingHorizontal: 8,
+                          backgroundColor: c.bg,
+                          color: c.text,
+                          fontSize: 15,
+                          fontWeight: '600',
+                        }}
+                      />
+                      <TextInput
+                        value={draft.target}
+                        onChangeText={(target) => updateDraft(jar, { target })}
+                        onEndEditing={({ nativeEvent }) => {
+                          const amount = parseMoney(nativeEvent.text);
+                          if (amount !== null) updateDraft(jar, { target: targetText(amount) });
+                        }}
+                        accessibilityLabel={`Monthly target for ${draft.name || jar.name}`}
+                        keyboardType="decimal-pad"
+                        placeholder="Target"
+                        placeholderTextColor={c.sub}
+                        style={{
+                          width: 96,
+                          height: 36,
+                          borderRadius: 8,
+                          paddingHorizontal: 8,
+                          backgroundColor: c.bg,
+                          color: c.text,
+                          fontSize: 14,
+                          textAlign: 'right',
+                          fontVariant: ['tabular-nums'],
+                        }}
+                      />
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                      {(['rollover', 'fixed'] as const).map((type) => (
+                        <Chip
+                          key={type}
+                          role="radio"
+                          label={type === 'fixed' ? 'Fixed payment' : 'Rollover'}
+                          accessibilityLabel={`${type === 'fixed' ? 'Fixed payment' : 'Rollover'} JAR type`}
+                          selected={draft.type === type}
+                          onPress={() => updateDraft(jar, { type })}
+                        />
+                      ))}
+                      <Chip
+                        role="button"
+                        label={jar.is_budget === 1 ? 'Budget JAR' : 'Set as Budget JAR'}
+                        accessibilityLabel={jar.is_budget === 1 ? `${jar.name} is the Budget JAR` : `Set ${jar.name} as the Budget JAR`}
+                        selected={jar.is_budget === 1}
+                        onPress={() => jar.is_budget !== 1 && chooseBudget(jar.id)}
+                      />
+                      <View style={{ flex: 1 }} />
                       <Pressable
                         onPress={() => archive(jar)}
                         accessibilityRole="button"
                         accessibilityLabel={`Archive ${jar.name}`}
                         style={({ pressed }) => ({
                           width: 32,
-                          height: 36,
+                          height: 32,
                           alignItems: 'center',
                           justifyContent: 'center',
                           opacity: pressed ? 0.65 : 1,
@@ -240,62 +308,14 @@ export default function ManageJars() {
                         <Ionicons name="archive-outline" size={20} color={c.sub} />
                       </Pressable>
                     </View>
-                  </View>
-                )}
-                {!archived && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
-                    <Txt sub style={{ fontSize: 12 }}>Type</Txt>
-                    {(['rollover', 'fixed'] as const).map((type) => {
-                        const selected = (drafts[jar.id]?.type ?? draftFor(jar).type) === type;
-                        const label = type === 'fixed' ? 'Fixed payment' : 'Rollover';
-                        return (
-                          <Pressable
-                            key={type}
-                            onPress={() => setDrafts((current) => ({
-                              ...current,
-                              [jar.id]: { ...(current[jar.id] ?? draftFor(jar)), type },
-                            }))}
-                            accessibilityRole="radio"
-                            accessibilityLabel={`${label} JAR type`}
-                            accessibilityState={{ checked: selected }}
-                            style={{
-                              borderWidth: 1,
-                              borderColor: selected ? c.accent : c.div,
-                              backgroundColor: selected ? c.accent : 'transparent',
-                              borderRadius: 14,
-                              paddingVertical: 4,
-                              paddingHorizontal: 7,
-                            }}
-                          >
-                            <Text style={{ color: selected ? c.onAccent : c.text, fontSize: 12 }}>{label}</Text>
-                          </Pressable>
-                        );
-                    })}
-                    <Pressable
-                        onPress={() => jar.is_budget !== 1 && chooseBudget(jar.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={jar.is_budget === 1 ? `${jar.name} is the Budget JAR` : `Set ${jar.name} as the Budget JAR`}
-                        accessibilityState={{ selected: jar.is_budget === 1 }}
-                        style={{
-                          borderWidth: 1,
-                          borderColor: jar.is_budget === 1 ? c.accent : c.div,
-                          backgroundColor: jar.is_budget === 1 ? c.accent : 'transparent',
-                          borderRadius: 14,
-                          paddingVertical: 4,
-                          paddingHorizontal: 7,
-                        }}
-                    >
-                        <Text style={{ color: jar.is_budget === 1 ? c.onAccent : c.text, fontSize: 12 }}>
-                          {jar.is_budget === 1 ? 'Budget JAR' : 'Set as Budget JAR'}
-                        </Text>
-                    </Pressable>
-                  </View>
+                  </>
                 )}
               </Card>
             );
           })}
         </>
       )}
+      {hasChanges && <Btn label="Save changes" onPress={saveChanges} />}
       <Btn label="Add JAR" onPress={() => router.push('/new/jar')} />
     </Screen>
   );
