@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2022",
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "expo-sqlite": ["shims/expo-sqlite/index.ts"],
+      "react": ["shims/react/index.ts"]
+    }
+  }
+}

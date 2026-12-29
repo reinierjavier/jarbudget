@@ -825,18 +825,28 @@ export function archiveJar(jarId: string, month: string) {
   const activeJars = jars(month).filter((item) => item.id !== UNALLOC);
   if (!activeJars.some((item) => item.id === jarId)) throw new Error('This JAR is already archived for this month.');
 
+  // A JAR can only be archived with a zero balance. The balance covers all transactions, not just this month.
+  const balance = sumOf(`SELECT
+    COALESCE((SELECT SUM(amount) FROM postings WHERE jar_id = ?), 0)
+      + COALESCE((SELECT SUM(amount) FROM debt_postings WHERE jar_id = ?), 0) AS s`, [jarId, jarId]);
+  if (balance !== 0) {
+    throw new Error(jar.is_debt === 1
+      ? 'Settle this person’s balance before archiving.'
+      : 'Move this JAR’s balance to zero before archiving.');
+  }
+  // Unpaid card charges will still land in this JAR when the card is paid, so they block archiving too.
+  const unpaidCharges = one<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM transactions
+     WHERE (jar_id = ? OR debt_jar_id = ?) AND kind = 'expense'
+       AND card_id IS NOT NULL AND paid_tx_id IS NULL AND deleted = 0`,
+    [jarId, jarId],
+  )?.count ?? 0;
+  if (unpaidCharges > 0) {
+    throw new Error(jar.is_debt === 1
+      ? 'Resolve this person’s unpaid card charges before archiving.'
+      : 'Pay the unpaid card charges in this JAR before archiving.');
+  }
   if (jar.is_debt === 1) {
-    const balance = sumOf(`SELECT
-      COALESCE((SELECT SUM(amount) FROM postings WHERE jar_id = ?), 0)
-        + COALESCE((SELECT SUM(amount) FROM debt_postings WHERE jar_id = ?), 0) AS s`, [jarId, jarId]);
-    if (balance !== 0) throw new Error('Settle this person’s balance before archiving.');
-    const unpaidCharges = one<{ count: number }>(
-      `SELECT COUNT(*) AS count FROM transactions
-       WHERE (jar_id = ? OR debt_jar_id = ?) AND kind = 'expense'
-         AND card_id IS NOT NULL AND paid_tx_id IS NULL AND deleted = 0`,
-      [jarId, jarId],
-    )?.count ?? 0;
-    if (unpaidCharges > 0) throw new Error('Resolve this person’s unpaid card charges before archiving.');
     const unpaidDebtTransactions = one<{ count: number }>(
       `SELECT COUNT(*) AS count FROM transactions
        WHERE debt_jar_id = ? AND kind = 'expense'
@@ -959,14 +969,32 @@ export function createCard(name: string, dueDay: number, color: AccountColor = N
   });
 }
 
+// Only a live (not deleted) row of the given kind can be edited. Stops stale edit screens from re-posting money.
+function assertLive(id: string, kind: string) {
+  const row = one<{ kind: string; deleted: number }>('SELECT kind, deleted FROM transactions WHERE id = ?', [id]);
+  if (!row || row.deleted === 1 || row.kind !== kind) throw new Error('This transaction no longer exists.');
+}
+
+// A regular JAR must be active (not archived) in the month of the transaction. Unallocated Funds is always active.
+function assertActiveJar(jarId: string, month: string) {
+  if (!jars(month).some((jar) => jar.id === jarId && jar.is_debt !== 1)) {
+    throw new Error('This JAR is archived for this month. Choose an active JAR.');
+  }
+}
+
 function checkIncome(i: IncomeInput, allowedDebtJarIds: string[] = []) {
   if (i.amount <= 0) throw new Error('Enter an amount above zero.');
+  if (i.allocations.some((a) => a.amount < 0)) throw new Error('Allocation amounts cannot be negative.');
   if (i.allocations.reduce((s, a) => s + a.amount, 0) > i.amount) throw new Error('The JAR allocations add up to more than the income.');
   if (i.allocations.some((allocation) => (
     !allowedDebtJarIds.includes(allocation.jarId)
     && one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [allocation.jarId])?.is_debt === 1
   ))) {
     throw new Error('Use a Debt payment transaction for money received from or paid to a person.');
+  }
+  const month = i.date.slice(0, 7);
+  for (const a of i.allocations) {
+    if (a.amount > 0 && !allowedDebtJarIds.includes(a.jarId)) assertActiveJar(a.jarId, month);
   }
 }
 
@@ -985,6 +1013,7 @@ export function addIncome(i: IncomeInput) {
 }
 
 export function updateIncome(id: string, i: IncomeInput) {
+  assertLive(id, 'income');
   assertDebtTransactionEditable(id);
   const existingDebtJarIds = db.getAllSync<{ jar_id: string }>(
     `SELECT DISTINCT j.id AS jar_id FROM postings p JOIN jars j ON j.id = p.jar_id
@@ -1008,12 +1037,13 @@ function checkExpense(e: ExpenseInput) {
   } else if (!!e.accountId === !!e.cardId) {
     throw new Error('Choose either an account or a credit card.');
   }
+  if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [e.jarId])?.is_debt === 1) {
+    throw new Error('Choose a regular expense JAR, separate from the Debt JAR.');
+  }
+  assertActiveJar(e.jarId, e.date.slice(0, 7));
   if (e.debtJarId) {
     const activePerson = jars(e.date.slice(0, 7)).some((jar) => jar.id === e.debtJarId && jar.is_debt === 1);
     if (!activePerson) throw new Error('Choose an active Debt JAR for this expense.');
-    if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [e.jarId])?.is_debt === 1) {
-      throw new Error('Choose a regular expense JAR, separate from the Debt JAR.');
-    }
   }
   if (e.categoryId && !one<{ is_budget: number }>('SELECT is_budget FROM jars WHERE id = ?', [e.jarId])?.is_budget) {
     throw new Error('Categories can only be used with the Budget JAR.');
@@ -1043,6 +1073,7 @@ export function addExpense(e: ExpenseInput) {
 }
 
 export function updateExpense(id: string, e: ExpenseInput) {
+  assertLive(id, 'expense');
   checkExpense(e);
   assertDebtTransactionEditable(id);
   inTx(() => {
@@ -1082,10 +1113,8 @@ export function settleDebtTransactions(p: {
   if (!jars(p.date.slice(0, 7)).some((jar) => jar.id === p.debtJarId && jar.is_debt === 1)) {
     throw new Error('Choose an active Debt JAR.');
   }
-  const person = one<{ name: string; balance: number }>(`SELECT j.name,
-    COALESCE((SELECT SUM(x.amount) FROM postings x WHERE x.jar_id = j.id), 0)
-      + COALESCE((SELECT SUM(x.amount) FROM debt_postings x WHERE x.jar_id = j.id), 0) AS balance
-    FROM jars j WHERE j.id = ? AND j.is_debt = 1`, [p.debtJarId]);
+  // Balances may go negative (PRD section 3), so settling is not capped at the person's balance.
+  const person = one<{ name: string }>('SELECT name FROM jars WHERE id = ? AND is_debt = 1', [p.debtJarId]);
   if (!person) throw new Error('This person no longer exists.');
 
   const candidates = unpaidDebtTransactions(p.debtJarId);
@@ -1133,6 +1162,7 @@ export function addTransfer(x: { date: string; description: string; fromId: stri
   if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id = ?', [x.jarId])?.is_debt === 1) {
     throw new Error('Use income or expense transactions to change a Debt JAR balance.');
   }
+  assertActiveJar(x.jarId, x.date.slice(0, 7));
   inTx(() => {
     const t = insertTx({ kind: 'transfer', date: x.date, description: x.description, amount: x.amount, accountId: x.fromId, toAccountId: x.toId, jarId: x.jarId });
     post(t, x.fromId, x.jarId, -x.amount);
@@ -1146,6 +1176,8 @@ export function addAllocation(x: { date: string; accountId: string; fromJar: str
   if (one<{ is_debt: number }>('SELECT is_debt FROM jars WHERE id IN (?, ?) AND is_debt = 1', [x.fromJar, x.toJar])) {
     throw new Error('Use income or expense transactions to change a Debt JAR balance.');
   }
+  assertActiveJar(x.fromJar, x.date.slice(0, 7));
+  assertActiveJar(x.toJar, x.date.slice(0, 7));
   inTx(() => {
     const t = insertTx({ kind: 'allocation', date: x.date, amount: x.amount, accountId: x.accountId, jarId: x.fromJar, toJarId: x.toJar });
     post(t, x.accountId, x.fromJar, -x.amount);
@@ -1203,6 +1235,24 @@ export function snapshotTransaction(id: string): TxSnapshot {
 }
 
 export function restoreTransaction(s: TxSnapshot) {
+  const row = one<{ deleted: number }>('SELECT deleted FROM transactions WHERE id = ?', [s.id]);
+  if (!row || row.deleted === 0) throw new Error('This item can’t be restored because it has changed since it was deleted.');
+  for (const chargeId of s.linkedCharges) {
+    const charge = one<{ deleted: number; paid_tx_id: string | null }>(
+      'SELECT deleted, paid_tx_id FROM transactions WHERE id = ?', [chargeId],
+    );
+    if (!charge || charge.deleted === 1 || charge.paid_tx_id !== null) {
+      throw new Error('Can’t undo this delete: its card charges have been paid again or changed. Nothing was changed.');
+    }
+  }
+  for (const debtId of s.linkedDebtTransactions) {
+    const item = one<{ deleted: number; debt_paid_tx_id: string | null }>(
+      'SELECT deleted, debt_paid_tx_id FROM transactions WHERE id = ?', [debtId],
+    );
+    if (!item || item.deleted === 1 || item.debt_paid_tx_id !== null) {
+      throw new Error('Can’t undo this delete: its debt items have been settled again or changed. Nothing was changed.');
+    }
+  }
   inTx(() => {
     db.runSync(
       'UPDATE transactions SET deleted = 0, paid_tx_id = ?, debt_paid_tx_id = ? WHERE id = ?',

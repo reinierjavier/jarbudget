@@ -53,6 +53,11 @@ export type QuickEntryDraft = {
   /** The dictionary keyword that matched, when categorySource is 'dictionary'. */
   matchedKeyword: string | null;
   /**
+   * A date-looking word that is not a real date (e.g. "13-40-2026", "12-31-26"). It is left out of the note,
+   * and the save is refused with a message. Null when every date-looking word was valid.
+   */
+  invalidDate: string | null;
+  /**
    * A word in the phrase matches more than one account or card (e.g. "cc" with two cards).
    * The parser doesn't guess in this case; the form should ask which one.
    */
@@ -73,6 +78,12 @@ export type QuickEntryDraft = {
 
 // "500", "500.5", "500.50", "₱500", "1,250", "₱1,250.00"
 const MONEY_TOKEN = /^₱?\d{1,3}(,\d{3})+(\.\d{1,2})?$|^₱?\d+(\.\d{1,2})?$/;
+
+// Words that mean "a credit card" rather than a note word.
+const CARD_HINTS = new Set(['cc', 'card', 'credit']);
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+// Anything that looks like a date, valid or not. Checked after the real date formats.
+const DATE_LIKE = /^\d{1,4}-\d{1,2}-\d{1,4}$/;
 
 // Words that carry no meaning in a note.
 const FILLER_WORDS = new Set(['spent', 'paid', 'at', 'on', 'for', 'to', 'the', 'a', 'an', 'php', '₱']);
@@ -187,6 +198,7 @@ const matchRule = (words: string[], ctx: QuickEntryContext): QuickRule | null =>
 export function parseQuickEntry(input: string, ctx: QuickEntryContext): QuickEntryDraft | null {
   let amount: number | null = null;
   let date = ctx.today;
+  let invalidDate: string | null = null;
   const words: string[] = [];
 
   for (const token of input.trim().split(/\s+/).filter(Boolean)) {
@@ -200,9 +212,15 @@ export function parseQuickEntry(input: string, ctx: QuickEntryContext): QuickEnt
       date = addDays(ctx.today, -1);
       continue;
     }
-    const explicitDate = parseDate(token.replace(/\//g, '-'));
+    const normalized = token.replace(/\//g, '-');
+    const iso = normalized.match(ISO_DATE);
+    const explicitDate = iso ? parseDate(`${iso[2]}-${iso[3]}-${iso[1]}`) : parseDate(normalized);
     if (explicitDate) {
       date = explicitDate;
+      continue;
+    }
+    if (DATE_LIKE.test(normalized)) {
+      invalidDate ??= token;
       continue;
     }
 
@@ -224,13 +242,37 @@ export function parseQuickEntry(input: string, ctx: QuickEntryContext): QuickEnt
   let remaining = words;
   let paymentSource: PaymentSource | null = null;
   let paymentSourceFromPhrase = false;
+  let ambiguousWord: string | null = null;
   const named = matchPaymentName(remaining, ctx) ?? matchPaymentWord(remaining, ctx);
   if (named) {
     paymentSource = named.source;
     paymentSourceFromPhrase = true;
     remaining = named.rest;
+    // A second account or card in the same phrase, e.g. "500 bdo gcash". The parser does not pick one; the form asks.
+    const before = remaining;
+    const second = matchPaymentName(remaining, ctx) ?? matchPaymentWord(remaining, ctx);
+    if (second) {
+      ambiguousWord = before.filter((w) => !second.rest.includes(w)).join(' ');
+      remaining = second.rest;
+    }
   }
-  const ambiguousWord = named ? null : findAmbiguousWord(remaining, ctx);
+
+  // A card hint such as "cc" is never kept in the note. With one card it picks that card;
+  // with several, or next to an account, the form asks which card.
+  const hintIndex = remaining.findIndex((w) => CARD_HINTS.has(w.toLowerCase()));
+  if (hintIndex !== -1 && ctx.cards.length > 0) {
+    const hint = remaining[hintIndex];
+    remaining = remaining.filter((_, i) => i !== hintIndex);
+    if (!named) {
+      paymentSource = { kind: 'card', id: ctx.cards[0].id };
+      paymentSourceFromPhrase = true;
+      if (ctx.cards.length > 1) ambiguousWord ??= hint;
+    } else if (paymentSource?.kind === 'account') {
+      ambiguousWord ??= hint;
+    }
+  }
+
+  if (!named && ambiguousWord === null) ambiguousWord = findAmbiguousWord(remaining, ctx);
 
   let categoryId: string | null = null;
   let categorySource: CategorySource | null = null;
@@ -292,6 +334,7 @@ export function parseQuickEntry(input: string, ctx: QuickEntryContext): QuickEnt
     categorySource,
     matchedKeyword,
     ambiguousWord,
+    invalidDate,
     jarId,
     needsJar: jarId === null,
     needsCategory: categoryId === null,

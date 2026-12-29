@@ -7,7 +7,8 @@
     "start": "expo start",
     "ios": "expo run:ios",
     "android": "expo run:android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --tsconfig tests/tsconfig.json tests/ledger.test.ts && tsx --tsconfig tests/tsconfig.json tests/parser-and-money.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.19",
     "@types/react": "~19.3.0",
+    "tsx": "^4.20.0",
     "typescript": "~6.0.3"
   },
   "overrides": {

@@ -76,6 +76,7 @@ export function QuickEntrySheet({ visible, onClose }: { visible: boolean; onClos
     try {
       const draft = quickEntryDraft(text, today());
       if (!draft) throw new Error('Couldn’t find an amount. Try something like 500 landers.');
+      if (draft.invalidDate) throw new Error(`“${draft.invalidDate}” isn’t a valid date. Use MM-DD-YYYY, e.g. 12-31-2026.`);
       if (!draft.jarId) throw new Error('Set a Budget JAR in JARs first.');
       if (!draft.paymentSource) throw new Error('Add an account or credit card first.');
 
